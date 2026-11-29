@@ -2,6 +2,15 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-11-29 (page du bouclage au format Eau froide)
+- Demande de Marius : brancher les moteurs dans la page, en commençant par le bouclage. Décision : nouvelle page au format de la Calculette Eau froide plutôt que dans la v24, la v24 restant en ligne jusqu'à ce que la nouvelle page couvre aussi besoins et production.
+- Moteur du bouclage étendu aux réseaux en arbre (`calculerReseau`) : rôle de chaque tronçon d'après les fins de boucle qu'il dessert (collecteur, boucle, antenne), retours des collecteurs sur le chemin de l'aller, retour de chaque boucle de la longueur de son aller dans l'ambiance moyenne pondérée, sous-collecteurs, antennes contrôlées à 8 m et 3 litres, traçage et distribution sans maintien. La description linéaire du § 5.2 reste un cas particulier ; 17 tests passent, dont quatre nouveaux sur l'arbre.
+- Page `ecs.html` et `src/ecs.js`, avec `charte.js`, `synoptique.js`, `note_b27.js`, `charte_b27.js`, `materiaux_svg.js`, `style.css` et les vignettes des matériaux repris d'Eau froide. Adaptations : retour dessiné en pointillé le long de l'aller, aller en rouge, antennes en gris, fins de boucle, source "P", vignettes avec la conductivité du tube. Onglets Projet et hypothèses, Synoptique, Résultats (boucles et équilibrage, circulateur, tronçons, antennes, hypothèses), synthèse, enregistrement JSON, note de calcul à la charte B27.
+- Vérifié dans le navigateur (serveur local) : exemple R+3 à deux colonnes, sélection et saisie d'un retour imposé, tracé d'une troisième colonne à la souris (antenne puis fin de boucle), trois modes de maintien, thème sombre, note de calcul complète.
+- Carte : mode de maintien, synoptique, pertes thermiques, débits et diamètres, pertes de charge et pompe, sans maintien et contrôles passés à fait ; note de calcul en cours (bouclage fait) ; estimation rapide en cours (v24 seulement). Régénérée sans alerte.
+- `.claude/launch.json` (serveur d'aperçu local) ajouté et exclu de git. Rien de commité de cette étape.
+- Reste à faire : onglet besoins et production sur la NF EN 12831-3 dans la même page, estimation rapide COSTIC (guides à télécharger), puis remplacement de la v24 en ligne.
+
 ## 2026-11-29 (carte validée, moteurs NF EN 12831-3 et NF DTU 60.11 P1-2)
 - Carte version 1 validée par Marius. Ses trois questions tranchées : profil horaire saisi pour les usages sans profil normé, profil COSTIC en option signalé ; acier galvanisé proposé avec les contrôles du NF DTU 60.1 P1-1-1 (§ 4.2.2) ; DTU appliqué par extension hors habitation et bureaux, et signalé.
 - Moteur de production `src/en12831_3.js` : valeurs de l'annexe B (profils B.1 et B.2, besoins B.3 à B.5, B.7, B.8, B.9, délais B.10, débit de conception B.14), courbe des besoins et courbe de fourniture au pas d'une minute, capacités (formules 4, 5, 10), pertes (6, 7, 8), délai, stockage à charge et mélangé, puissance minimale par volume. 11 tests, dont l'exemple du FD CEN/TR 12831-4 retrouvé heure par heure.

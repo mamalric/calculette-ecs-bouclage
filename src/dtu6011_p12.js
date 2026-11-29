@@ -22,7 +22,7 @@
   const ANTENNE_VMAX = 3;            // arrêté du 23 juin 1978, art. 36 § 2, en litres
   const ECART_CHAUFFE_EAU = 5;       // NF EN 806-2 (novembre 2005), § 9.2.1, en K
   const GALVA_TMAX = 60;             // NF DTU 60.1 P1-1-1 (décembre 2012), § 4.2.2
-  const USAGES_DOMAINE = ["logement", "bureaux"]; // § 1 : habitation et bureaux
+  const USAGES_DOMAINE = ["logement", "habitation", "bureaux"]; // § 1 : habitation et bureaux
 
   /* Tubes : tableaux 4 à 11 du NF DTU 60.11 P1-1 (août 2013), tels que relevés et audités pour
      la Calculette Eau froide ; diamètre extérieur tiré de la désignation (da x s).
@@ -136,196 +136,396 @@
     return o;
   }
 
-  /* Calcul d'un réseau bouclé selon le § 5.4 et le tableau 2 : un collecteur et n boucles,
-     la boucle i étant piquée au bout du tronçon i du collecteur (§ 5.2).
-     r : { tDepart, dThetaCal, he, majoration, usage, existantHorsVolume,
-           collecteur: [{ aller: tronçon, retour: tronçon partiel (diamètre choisi par le calcul
-                          sauf tube imposé) }],
-           boucles: [{ nom, aller: [tronçons], retour: tronçon partiel }],
-           pdcGenerateur, pdcSingulieres (kPa) }
-     Tronçon : { L (m), mat, tube, de (si à saisir), isolant, ta (°C) }. */
-  function calculerBouclage(r) {
-    const he = r.he || HE;
-    const maj = r.majoration != null ? r.majoration : MAJORATION_SINGULIERES;
-    const n = r.boucles.length;
-    if (r.collecteur.length !== n) throw new Error("Un tronçon de collecteur par boucle (§ 5.2)");
-    const alertes = [];
-    const alerte = (code, texte, source) => { if (!alertes.some(a => a.code === code && a.texte === texte)) alertes.push({ code, texte, source }); };
+  // Tube d'aller pris quand rien n'est saisi : le plus proche de 20 mm intérieurs, dont le
+  // diamètre extérieur est connu ; signalé dans les alertes.
+  function tubeParDefaut(mat) {
+    const M = MATERIAUX[mat];
+    if (!M) throw new Error("Matériau inconnu : " + mat);
+    return M.tubes.filter(x => x.de != null).reduce((a, b) => (Math.abs(b.di - 20) < Math.abs(a.di - 20) ? b : a)).tube;
+  }
+  const garni = (base, spec) => {
+    const o = Object.assign({}, base);
+    for (const [k, v] of Object.entries(spec || {})) if (v != null && v !== "") o[k] = v;
+    if (o.L != null) o.L = Number(o.L) || 0;
+    if (o.ta != null) o.ta = Number(o.ta);
+    return o;
+  };
 
-    const colA = r.collecteur.map(c => preparer(c.aller, null, he));
-    const bouA = r.boucles.map(b => b.aller.map(x => preparer(x, null, he)));
-    /* Retours : matériau, isolant, ambiance et longueur de l'aller par défaut, diamètre choisi
-       par le calcul en partant du diamètre minimal (§ 5.4.2), sauf tube imposé. Un diamètre
-       extérieur à saisir (acier galvanisé au-delà du DN 15) se donne par deParTube. */
-    const retourDe = (spec, aller, L) => {
-      const s = Object.assign({ mat: aller.mat, isolant: aller.isolant, ta: aller.ta, L }, spec || {});
-      return { spec: s, cat: catalogue(s.mat), impose: !!(spec && spec.tube), idx: 0 };
+  /* Réseau en arbre, tel que le synoptique le décrit : des nœuds et des tronçons d'aller qui
+     partent d'une seule production. En réseau bouclé, un nœud de type "boucle" marque la fin
+     d'une boucle, d'où part son retour. Rôle de chaque tronçon d'après les fins de boucle qu'il
+     dessert (§ 5.2) :
+     - collecteur : plusieurs boucles en aval ; son retour suit le même chemin (longueur,
+       matériau, isolant et ambiance de l'aller par défaut, diamètre choisi par le calcul) ;
+     - boucle : une seule boucle en aval ; la boucle est la suite de ces tronçons depuis son
+       piquage (ou depuis la production), et son retour est une seule canalisation, de la
+       longueur de cet aller par défaut ;
+     - antenne : aucune boucle en aval, eau non maintenue en température.
+     En traçage, tout le réseau tracé est maintenu par le ruban ; sans maintien, tout est antenne.
+     e : { mode: "boucle" | "tracage" | "sans", tDepart, dThetaCal, tMaintien, he, majoration,
+           usage, existantHorsVolume, pdcGenerateur, pdcSingulieres (kPa),
+           defaut: { mat, isolant, ta },
+           noeuds: [{ id, type: "source" | "noeud" | "boucle", nom, retour }],
+           troncons: [{ id, de, vers, L, mat, tube, dext, isolant, ta, retour }] }
+     retour (fin de boucle ou tronçon de collecteur) : { L, mat, tube (imposé), dext, deParTube,
+     isolant, ta } ; un champ vide reprend l'aller. isolant : { classe }, { lambda, epaisseur },
+     { ul }, ou null pour un tube nu. Débits en m³/h, puissances en W, pressions en Pa. */
+  function calculerReseau(e) {
+    const he = e.he || HE;
+    const maj = e.majoration != null ? e.majoration : MAJORATION_SINGULIERES;
+    const mode = ["boucle", "tracage", "sans"].includes(e.mode) ? e.mode : "boucle";
+    const def = e.defaut || {};
+    const tDep = Number(e.tDepart), dCal = Number(e.dThetaCal);
+    const alertes = [], erreurs = [];
+    const alerte = (code, niveau, texte, source, cible) => {
+      if (!alertes.some(a => a.code === code && a.texte === texte)) alertes.push({ code, niveau, texte, source, cible: cible || null });
     };
-    const bouR = r.boucles.map((b, i) => retourDe(b.retour, bouA[i][0], bouA[i].reduce((a, x) => a + x.L, 0)));
-    const colR = r.collecteur.map((c, i) => retourDe(c.retour, colA[i], colA[i].L));
+    const sortie = extra => Object.assign({ source: SOURCE, mode, tDepart: tDep, dThetaCal: dCal, troncons: {}, boucles: [],
+      antennes: [], alertes, erreurs, debitTotal: 0, pertes: 0, pertesAller: 0, pertesRetour: 0 }, extra || {});
+
+    const parId = {};
+    for (const n of e.noeuds || []) parId[n.id] = n;
+    const sources = (e.noeuds || []).filter(n => n.type === "source");
+    if (sources.length !== 1) { erreurs.push("Le réseau doit partir d'une seule production."); return sortie(); }
+    const src = sources[0];
+    const enfants = {}, amontDe = {};
+    for (const n of e.noeuds) enfants[n.id] = [];
+    for (const t of e.troncons || []) {
+      if (!parId[t.de] || !parId[t.vers] || amontDe[t.vers]) continue;
+      enfants[t.de].push(t); amontDe[t.vers] = t;
+    }
+    // Tronçons reliés à la production, chacun après celui qui l'alimente
+    const ordre = [], vus = new Set([src.id]), pile = [src.id];
+    while (pile.length) {
+      const u = pile.pop();
+      for (const t of enfants[u]) { if (vus.has(t.vers)) continue; vus.add(t.vers); ordre.push(t); pile.push(t.vers); }
+    }
+    const nomN = id => (parId[id] && parId[id].nom) || id;
+    const F = {};
+    for (const id of vus) F[id] = mode === "boucle" && parId[id].type === "boucle" ? [id] : [];
+    for (let i = ordre.length - 1; i >= 0; i--) { const t = ordre[i]; F[t.de] = F[t.de].concat(F[t.vers]); }
+    const role = {};
+    for (const t of ordre) role[t.id] = mode === "tracage" ? "trace" : mode === "sans" ? "antenne"
+      : F[t.vers].length >= 2 ? "collecteur" : F[t.vers].length === 1 ? "boucle" : "antenne";
+    if (mode === "boucle") for (const id of vus) if (parId[id].type === "boucle" && enfants[id].length)
+      erreurs.push("La fin de boucle " + nomN(id) + " alimente d'autres tronçons : une fin de boucle est en bout de ligne.");
+
+    // Aller : tubes et coefficient Ul (formule 1) ; une antenne n'a besoin que de son diamètre.
+    let tubesDefaut = 0;
+    const A = {};
+    try {
+      for (const t of ordre) {
+        const mat = t.mat || def.mat || "cuivre";
+        let tube = t.tube;
+        if (!tube) { tube = tubeParDefaut(mat); tubesDefaut++; }
+        const base = { L: Number(t.L) || 0, mat, tube, de: t.dext,
+          isolant: t.isolant !== undefined ? t.isolant : def.isolant,
+          ta: t.ta != null && t.ta !== "" ? Number(t.ta) : (def.ta != null ? Number(def.ta) : 20) };
+        A[t.id] = role[t.id] === "antenne" ? Object.assign(base, tubeDe(mat, tube, t.dext)) : preparer(base, null, he);
+      }
+    } catch (err) { erreurs.push(err.message); return sortie(); }
+    if (tubesDefaut) alerte("tubedef", "moyenne", tubesDefaut + " tronçon" + (tubesDefaut > 1 ? "s" : "") + " d'aller sans diamètre saisi : diamètre pris par défaut, à remplacer par celui du dimensionnement de la distribution.", "NF DTU 60.11 P1-2, § 5.4.1 ; NF DTU 60.11 P1-1");
+
+    // Antennes : volume et longueur de chaque bout non maintenu, depuis le réseau maintenu
+    const antennes = [];
+    for (const t of ordre) {
+      if (role[t.id] !== "antenne" || enfants[t.vers].some(x => vus.has(x.vers))) continue;
+      let vol = 0, lg = 0, x = t, premier = t;
+      const ch = [];
+      while (x && role[x.id] === "antenne") { vol += section(A[x.id].di) * A[x.id].L * 1000; lg += A[x.id].L; ch.unshift(x.id); premier = x; x = amontDe[x.de]; }
+      const a = { fin: t.vers, depuis: premier.de, troncons: ch, volume: vol, longueur: lg };
+      antennes.push(a);
+      const lieu = nomN(premier.de) + " à " + nomN(t.vers);
+      if (mode === "sans") {
+        if (vol > ANTENNE_VMAX + 1e-9) alerte("v3", "haute", "De " + lieu + " : " + vol.toFixed(2).replace(".", ",") + " l d'eau sans maintien en température. Au-delà de 3 litres, la distribution doit être maintenue à 50 °C au moins (bouclage ou traçage).", "arrêté du 23 juin 1978 modifié, art. 36 § 2", t.id);
+      } else {
+        if (vol > ANTENNE_VMAX + 1e-9) alerte("v3", "haute", "Antenne de " + lieu + " : " + vol.toFixed(2).replace(".", ",") + " l, au-delà des 3 litres admis pour les tubes finaux non maintenus.", "arrêté du 23 juin 1978 modifié, art. 36 § 2", t.id);
+        if (lg > ANTENNE_LMAX + 1e-9) alerte("l8", "haute", "Antenne de " + lieu + " : " + lg.toFixed(1).replace(".", ",") + " m, 8 m au plus.", "NF DTU 60.11 P1-2, § 4.3", t.id);
+      }
+    }
+
+    // Contrôles communs à toute canalisation maintenue en température
+    const controleUl = (x, cible) => {
+      if (x.ul > ulMaxDTU(x.de) + 1e-9) alerte("ulmax", "haute", x.tube + " " + MATERIAUX[x.mat].nom + " : Ul de " + x.ul.toFixed(3) + " W/(m.K), au-delà de 3,3 d + 0,22 = " + ulMaxDTU(x.de).toFixed(3) + ".", "NF DTU 60.11 P1-2, § 4.2", cible);
+      if (e.existantHorsVolume && x.ul > ulMaxExistant(x.de) + 1e-9) alerte("ulex", "haute", x.tube + " " + MATERIAUX[x.mat].nom + " : Ul au-delà de 2,0 d + 0,18 (classe 3), exigé hors volume chauffé en travaux sur l'existant.", "arrêté du 3 mai 2007 modifié, art. 22", cible);
+      if (MATERIAUX[x.mat].lambdaHypothese && !(x.isolant && x.isolant.ul != null)) alerte("lambda", "moyenne", "Conductivité du " + MATERIAUX[x.mat].nom + " prise égale à celle du polyéthylène haute densité (0,50 W/(m.K)) : matériau absent du tableau 3.", "NF EN ISO 10456, tableau 3 (hypothèse retenue)", cible);
+    };
+    const controleGalva = (tous, avecBoucle) => {
+      if (!tous.some(x => x.mat === "galva")) return;
+      if (tDep > GALVA_TMAX) alerte("galva60", "haute", "Acier galvanisé parcouru par de l'eau à " + tDep + " °C : 60 °C au plus, sinon abaisseur de température.", "NF DTU 60.1 P1-1-1, § 4.2.2");
+      if (avecBoucle && tous.some(x => x.mat === "cuivre")) alerte("galvacu", "haute", "Cuivre et acier galvanisé associés dans le réseau bouclé : association non admise.", "NF DTU 60.1 P1-1-1, § 4.2.2");
+      for (const t of ordre) {
+        if (A[t.id].mat !== "galva") continue;
+        for (let x = amontDe[t.de]; x; x = amontDe[x.de]) if (A[x.id].mat === "cuivre") {
+          alerte("cuamont", "haute", "Cuivre en amont de l'acier galvanisé du tronçon " + t.id + ".", "NF DTU 60.1 P1-1-1, § 4.2.2", t.id); break;
+        }
+      }
+    };
+    const controleDomaine = () => {
+      if (e.usage && !USAGES_DOMAINE.includes(e.usage)) alerte("domaine", "moyenne", "Le NF DTU 60.11 P1-2 vise l'habitation et les bureaux : appliqué ici par extension.", "NF DTU 60.11 P1-2, § 1");
+    };
+    const lignes = {};
+    for (const t of ordre) {
+      const a = A[t.id];
+      lignes[t.id] = { role: role[t.id], L: a.L, mat: a.mat, tube: a.tube, di: a.di, de: a.de, defaut: !t.tube };
+      if (role[t.id] === "antenne") lignes[t.id].volume = section(a.di) * a.L * 1000;
+    }
+
+    if (mode === "sans") {
+      controleGalva(ordre.map(t => A[t.id]), false);
+      return sortie({ troncons: lignes, antennes });
+    }
+
+    if (mode === "tracage") {
+      const tm = e.tMaintien != null && e.tMaintien !== "" ? Number(e.tMaintien) : tDep;
+      let total = 0;
+      for (const t of ordre) {
+        const a = A[t.id], Q = perte(a.ul, a.L, tm, a.ta);
+        total += Q;
+        Object.assign(lignes[t.id], { ul: a.ul, methodeUl: a.methodeUl, ta: a.ta, Q, wParM: a.L > 0 ? Q / a.L : a.ul * (tm - a.ta), tIn: tm, tOut: tm });
+        controleUl(a, t.id);
+      }
+      if (tm < T_MIN) alerte("t50", "haute", "Température maintenue de " + tm + " °C : 50 °C au moins en tout point de la distribution.", "arrêté du 23 juin 1978 modifié, art. 36 § 2");
+      controleGalva(ordre.map(t => A[t.id]), false);
+      controleDomaine();
+      return sortie({ troncons: lignes, antennes, tMaintien: tm, pertes: total, pertesAller: total });
+    }
+
+    // ---------------- Réseau bouclé
+    const finsIds = [...vus].filter(id => parId[id].type === "boucle" && !enfants[id].length);
+    if (!finsIds.length) { erreurs.push("Aucune fin de boucle : marquez sur le synoptique la fin de chaque boucle, d'où part son retour."); return sortie({ troncons: lignes, antennes }); }
+    if (erreurs.length) return sortie({ troncons: lignes, antennes });
+    const maint = ordre.filter(t => role[t.id] !== "antenne");
     const tronconRetour = R => {
       const tube = R.impose ? R.spec.tube : R.cat[R.idx].tube;
-      const de = R.impose ? R.spec.de : (R.spec.deParTube || {})[tube];
-      return preparer(Object.assign({}, R.spec, { tube, de }), null, he);
+      const dx = R.impose ? R.spec.dext : (R.spec.deParTube || {})[tube];
+      return preparer(Object.assign({}, R.spec, { tube, de: dx }), null, he);
     };
+    let B, C;
+    try {
+      B = finsIds.map(fid => {
+        const chemin = [];
+        let v = fid;
+        while (amontDe[v] && role[amontDe[v].id] === "boucle") { chemin.unshift(amontDe[v].id); v = amontDe[v].de; }
+        // Retour : matériau et calorifuge du premier tronçon de l'aller, ambiance moyenne de l'aller
+        // pondérée par les longueurs (mêmes pertes qu'un retour posé le long de chaque tronçon)
+        const a0 = A[chemin[0]], r0 = parId[fid].retour || {};
+        const Ltot = chemin.reduce((s, id) => s + A[id].L, 0);
+        const taMoy = Ltot > 0 ? chemin.reduce((s, id) => s + A[id].L * A[id].ta, 0) / Ltot : a0.ta;
+        const spec = garni({ mat: a0.mat, isolant: a0.isolant, ta: taMoy, L: Ltot }, r0);
+        return { id: fid, nom: parId[fid].nom || fid, chemin, piquage: v, R: { spec, cat: catalogue(spec.mat), impose: !!r0.tube, idx: 0 } };
+      });
+      C = maint.filter(t => role[t.id] === "collecteur").map(t => {
+        const a = A[t.id], r0 = t.retour || {};
+        const spec = garni({ mat: a.mat, isolant: a.isolant, ta: a.ta, L: a.L }, r0);
+        return { t, R: { spec, cat: catalogue(spec.mat), impose: !!r0.tube, idx: 0 } };
+      });
+      for (const b of B) tronconRetour(b.R);
+      for (const c of C) tronconRetour(c.R);
+    } catch (err) { erreurs.push(err.message); return sortie({ troncons: lignes, antennes }); }
+    const parBoucle = {}, premier = {};
+    for (const b of B) { for (const id of b.chemin) parBoucle[id] = b; premier[b.chemin[0]] = b; }
 
-    const dbou = Array(n).fill(r.dThetaCal / 2);           // § 5.4.2, hypothèse de départ
-    let res = null;
+    const dbou = {};
+    for (const b of B) dbou[b.id] = dCal / 2;                   // § 5.4.2, hypothèse de départ
     const AJUST_MAX = 200;
-    for (let ajust = 0; ajust < AJUST_MAX; ajust++) {
-      // Températures moyennes des tronçons, d'abord à la température de départ (tableau 2, étape 3).
-      let Tm = { colA: colA.map(() => r.tDepart), bouA: bouA.map(l => l.map(() => r.tDepart)),
-        bouR: Array(n).fill(r.tDepart), colR: Array(n).fill(r.tDepart) };
-      let qbou = Array(n).fill(0), qcol = Array(n).fill(0), Q = null, theta = null, trR = null, trC = null, plancher = Array(n).fill(false);
+    let S = null, ajust = 0, nonTenue = false;
+    for (ajust = 0; ajust < AJUST_MAX; ajust++) {
+      // Températures moyennes, d'abord à la température de départ (tableau 2, étape 3)
+      const Tm = {};
+      for (const t of maint) Tm["A:" + t.id] = tDep;
+      for (const b of B) Tm["R:" + b.id] = tDep;
+      for (const c of C) Tm["C:" + c.t.id] = tDep;
+      let QA, q, qb, plancher, trR, trC, QR, QC, TA, TR, TC, tProd;
       for (let it = 0; it < 100; it++) {
-        const QcolA = colA.map((x, i) => perte(x.ul, x.L, Tm.colA[i], x.ta));
-        const QbouA = bouA.map((l, i) => l.map((x, k) => perte(x.ul, x.L, Tm.bouA[i][k], x.ta)));
-        // Débit de chaque boucle (§ 5.4.2) et diamètre de son retour (§ 5.4.3).
-        trR = [];
-        for (let i = 0; i < n; i++) {
-          const R = bouR[i];
-          const qa = QbouA[i].reduce((a, b) => a + b, 0);
-          R.idx = 0;
+        QA = {};
+        for (const t of maint) { const a = A[t.id]; QA[t.id] = perte(a.ul, a.L, Tm["A:" + t.id], a.ta); }
+        // Débit de chaque boucle (§ 5.4.2) et diamètre de son retour (§ 5.4.3)
+        qb = {}; plancher = {}; trR = {};
+        for (const b of B) {
+          const qa = b.chemin.reduce((s, id) => s + QA[id], 0);
+          b.R.idx = 0;
           for (;;) {
-            const tr = tronconRetour(R);
-            const qr = perte(tr.ul, tr.L, Tm.bouR[i], tr.ta);
-            let q = (qa + qr) / (C_EAU * dbou[i]);
-            const v = vitesse(q, tr.di);
-            if (v > V_RETOUR_MAX && !R.impose && R.idx < R.cat.length - 1) { R.idx++; continue; }
-            plancher[i] = v < V_RETOUR_MIN;
-            if (plancher[i]) q = debitVitesse(V_RETOUR_MIN, tr.di);
-            qbou[i] = q; trR[i] = tr;
+            const tr = tronconRetour(b.R);
+            const qr = perte(tr.ul, tr.L, Tm["R:" + b.id], tr.ta);
+            let qq = (qa + qr) / (C_EAU * dbou[b.id]);
+            const v = vitesse(qq, tr.di);
+            if (v > V_RETOUR_MAX && !b.R.impose && b.R.idx < b.R.cat.length - 1) { b.R.idx++; continue; }
+            plancher[b.id] = !(v >= V_RETOUR_MIN);
+            if (plancher[b.id]) qq = debitVitesse(V_RETOUR_MIN, tr.di);
+            qb[b.id] = qq; trR[b.id] = tr;
             break;
           }
         }
-        // Débits du collecteur (§ 5.4.4, 5.4.5) et diamètres du collecteur retour (§ 5.4.6).
-        for (let i = n - 1, s = 0; i >= 0; i--) { s += qbou[i]; qcol[i] = s; }
-        trC = colR.map((R, i) => {
-          if (!R.impose) {
-            R.idx = 0;
-            while (R.idx < R.cat.length - 1 && vitesse(qcol[i], R.cat[R.idx].di) >= V_COLLECTEUR_MAX) R.idx++;
+        // Débits de l'aller et du collecteur (§ 5.4.4, 5.4.5), diamètres du collecteur retour (§ 5.4.6)
+        q = {};
+        for (const t of maint) q[t.id] = F[t.vers].reduce((s, f) => s + qb[f], 0);
+        trC = {};
+        for (const c of C) {
+          if (!c.R.impose) {
+            c.R.idx = 0;
+            while (c.R.idx < c.R.cat.length - 1 && vitesse(q[c.t.id], c.R.cat[c.R.idx].di) >= V_COLLECTEUR_MAX) c.R.idx++;
           }
-          return tronconRetour(R);
-        });
-        const QbouR = trR.map((x, i) => perte(x.ul, x.L, Tm.bouR[i], x.ta));
-        const QcolR = trC.map((x, i) => perte(x.ul, x.L, Tm.colR[i], x.ta));
-        Q = { colA: QcolA, bouA: QbouA, bouR: QbouR, colR: QcolR };
-        // Températures (formule 4), mélange des retours pondéré par les débits (§ 5.4.8).
-        theta = { colA: [], bouA: [], bouRfin: [], colR: [] };
-        const nouv = { colA: [], bouA: [], bouR: [], colR: [] };
-        let ti = r.tDepart;
-        for (let i = 0; i < n; i++) {
-          const to = ti - QcolA[i] / (C_EAU * qcol[i]);
-          theta.colA.push([ti, to]); nouv.colA.push((ti + to) / 2); ti = to;
-          let tb = to; theta.bouA.push([]); nouv.bouA.push([]);
-          for (let k = 0; k < bouA[i].length; k++) {
-            const tbo = tb - QbouA[i][k] / (C_EAU * qbou[i]);
-            theta.bouA[i].push([tb, tbo]); nouv.bouA[i].push((tb + tbo) / 2); tb = tbo;
+          trC[c.t.id] = tronconRetour(c.R);
+        }
+        QR = {};
+        for (const b of B) { const x = trR[b.id]; QR[b.id] = perte(x.ul, x.L, Tm["R:" + b.id], x.ta); }
+        QC = {};
+        for (const c of C) { const x = trC[c.t.id]; QC[c.t.id] = perte(x.ul, x.L, Tm["C:" + c.t.id], x.ta); }
+        // Températures, formule (4) : l'aller de la production vers les fins de boucle...
+        TA = {};
+        for (const t of maint) {
+          const p = amontDe[t.de];
+          const tin = p && TA[p.id] ? TA[p.id][1] : tDep;
+          TA[t.id] = [tin, tin - QA[t.id] / (C_EAU * q[t.id])];
+        }
+        TR = {};
+        for (const b of B) { const tf = TA[b.chemin[b.chemin.length - 1]][1]; TR[b.id] = [tf, tf - QR[b.id] / (C_EAU * qb[b.id])]; }
+        // ... puis les retours, mélangés à chaque nœud au prorata des débits (§ 5.4.8)
+        TC = {};
+        const melange = v => {
+          let sq = 0, sqt = 0;
+          for (const t of enfants[v]) {
+            if (role[t.id] === "collecteur" && TC[t.id]) { sq += q[t.id]; sqt += q[t.id] * TC[t.id][1]; }
+            else if (premier[t.id]) { const b = premier[t.id]; sq += qb[b.id]; sqt += qb[b.id] * TR[b.id][1]; }
           }
-          const trf = tb - QbouR[i] / (C_EAU * qbou[i]);
-          theta.bouRfin.push([tb, trf]); nouv.bouR.push((tb + trf) / 2);
+          return sq > 0 ? sqt / sq : tDep;
+        };
+        for (let i = maint.length - 1; i >= 0; i--) {
+          const t = maint[i];
+          if (role[t.id] !== "collecteur") continue;
+          const tin = melange(t.vers);
+          TC[t.id] = [tin, tin - QC[t.id] / (C_EAU * q[t.id])];
         }
-        let entree = null;
-        for (let i = n - 1; i >= 0; i--) {
-          const tin = i === n - 1 ? theta.bouRfin[i][1]
-            : (qcol[i + 1] * entree + qbou[i] * theta.bouRfin[i][1]) / qcol[i];
-          const tout = tin - QcolR[i] / (C_EAU * qcol[i]);
-          theta.colR[i] = [tin, tout]; nouv.colR[i] = (tin + tout) / 2; entree = tout;
-        }
+        tProd = melange(src.id);
         let ecart = 0;
-        const cmp = (a, b) => { ecart = Math.max(ecart, Math.abs(a - b)); };
-        nouv.colA.forEach((v, i) => cmp(v, Tm.colA[i])); nouv.bouR.forEach((v, i) => cmp(v, Tm.bouR[i]));
-        nouv.colR.forEach((v, i) => cmp(v, Tm.colR[i])); nouv.bouA.forEach((l, i) => l.forEach((v, k) => cmp(v, Tm.bouA[i][k])));
-        Tm = nouv;
+        const fixe = (k, v) => { ecart = Math.max(ecart, Math.abs(v - Tm[k])); Tm[k] = v; };
+        for (const t of maint) fixe("A:" + t.id, (TA[t.id][0] + TA[t.id][1]) / 2);
+        for (const b of B) fixe("R:" + b.id, (TR[b.id][0] + TR[b.id][1]) / 2);
+        for (const c of C) fixe("C:" + c.t.id, (TC[c.t.id][0] + TC[c.t.id][1]) / 2);
         if (ecart < 1e-6) break;
       }
-      // Chute maximale au point le plus froid du collecteur retour (§ 5.4.8).
-      let jmin = 0;
-      for (let i = 1; i < n; i++) if (theta.colR[i][1] < theta.colR[jmin][1]) jmin = i;
-      const dMax = r.tDepart - theta.colR[jmin][1];
-      res = { qbou: qbou.slice(), qcol: qcol.slice(), Q, theta, trR, trC, dMax, jmin, plancher: plancher.slice(), dbou: dbou.slice(), ajustements: ajust };
-      if (dMax <= r.dThetaCal + 1e-6) break;
-      // Boucles en amont du point le plus froid : i à n (note du § 5.4.8). Une boucle tenue à
-      // 0,2 m/s ne gagne de débit que lorsque la chute réduite le fait dépasser ce plancher.
-      if (ajust === AJUST_MAX - 1) { res.nonTenue = true; break; }
-      for (let k = jmin; k < n; k++) dbou[k] = dbou[k] / (dMax / r.dThetaCal);
+      // Chute maximale au point le plus froid du collecteur retour (§ 5.4.8) : les boucles en
+      // amont de ce point voient leur chute réduite dans le rapport Δθmax / Δθcal (boucles i à n).
+      let froid = { t: tProd, fins: B.map(b => b.id), cible: src.id };
+      for (const c of C) if (TC[c.t.id][1] < froid.t) froid = { t: TC[c.t.id][1], fins: F[c.t.vers], cible: c.t.id };
+      const dMax = tDep - froid.t;
+      S = { QA, q, qb, plancher, trR, trC, QR, QC, TA, TR, TC, tProd, dMax, froid, dbou: Object.assign({}, dbou) };
+      if (dMax <= dCal + 1e-6) break;
+      if (ajust === AJUST_MAX - 1) { nonTenue = true; break; }
+      // Une boucle tenue à 0,2 m/s ne gagne de débit que lorsque la chute réduite dépasse ce plancher.
+      for (const f of froid.fins) dbou[f] = dbou[f] / (dMax / dCal);
     }
 
-    // Pertes de charge (§ 5.4.9 à 5.4.11, formule simplifiée du § 5.5, majoration des singularités).
-    const pdc = (tr, q) => { const v = vitesse(q, tr.di); return { v, j: jPa(v, tr.di), dp: jPa(v, tr.di) * tr.L * (1 + maj) }; };
-    const pColA = colA.map((x, i) => pdc(x, res.qcol[i]));
-    const pColR = res.trC.map((x, i) => pdc(x, res.qcol[i]));
-    const pBouA = bouA.map((l, i) => l.map(x => pdc(x, res.qbou[i])));
-    const pBouR = res.trR.map((x, i) => pdc(x, res.qbou[i]));
-    const circuits = [];
-    for (let i = 0; i < n; i++) {
-      let dp = pBouR[i].dp + pBouA[i].reduce((a, b) => a + b.dp, 0);
-      for (let k = 0; k <= i; k++) dp += pColA[k].dp + pColR[k].dp;
-      circuits.push(dp);
+    // Pertes de charge (§ 5.4.9 à 5.4.11, formule simplifiée du § 5.5, singularités majorées)
+    const pdc = (tr, qq) => { const v = vitesse(qq, tr.di), j = jPa(v, tr.di); return { v, j, dp: j * tr.L * (1 + maj) }; };
+    const PA = {}, PC = {}, PR = {};
+    for (const t of maint) PA[t.id] = pdc(A[t.id], S.q[t.id]);
+    for (const c of C) PC[c.t.id] = pdc(S.trC[c.t.id], S.q[c.t.id]);
+    for (const b of B) PR[b.id] = pdc(S.trR[b.id], S.qb[b.id]);
+    const circuit = {}, cheminTotal = {};
+    for (const b of B) {
+      let dp = PR[b.id].dp + b.chemin.reduce((s, id) => s + PA[id].dp, 0);
+      const ids = b.chemin.slice();
+      for (let v = b.piquage; amontDe[v]; v = amontDe[v].de) { const t = amontDe[v]; dp += PA[t.id].dp + (PC[t.id] ? PC[t.id].dp : 0); ids.unshift(t.id); }
+      circuit[b.id] = dp; cheminTotal[b.id] = ids;
     }
-    const dpMax = Math.max(...circuits);
-    const iDefavorise = circuits.indexOf(dpMax);
-    const hmtPa = dpMax + 1000 * ((r.pdcGenerateur || 0) + (r.pdcSingulieres || 0));
+    const dpMax = Math.max(...B.map(b => circuit[b.id]));
+    const defav = B.find(b => circuit[b.id] === dpMax);
+    const hmtPa = dpMax + 1000 * ((Number(e.pdcGenerateur) || 0) + (Number(e.pdcSingulieres) || 0));
 
-    // Pertes totales et contrôles.
-    const somme = a => a.reduce((x, y) => x + y, 0);
-    const pertesAller = somme(res.Q.colA) + somme(res.Q.bouA.map(somme));
-    const pertesRetour = somme(res.Q.bouR) + somme(res.Q.colR);
-    const tRetourProduction = res.theta.colR[0][1];
+    // Résultats
+    const somme = o => Object.values(o).reduce((a, b) => a + b, 0);
+    const pertesAller = somme(S.QA), pertesRetour = somme(S.QR) + somme(S.QC);
+    for (const t of maint) {
+      const a = A[t.id];
+      Object.assign(lignes[t.id], { ul: a.ul, methodeUl: a.methodeUl, ta: a.ta, Q: S.QA[t.id], q: S.q[t.id], tIn: S.TA[t.id][0], tOut: S.TA[t.id][1],
+        v: PA[t.id].v, j: PA[t.id].j, dp: PA[t.id].dp, boucle: parBoucle[t.id] ? parBoucle[t.id].id : null });
+      if (role[t.id] === "collecteur") {
+        const x = S.trC[t.id];
+        lignes[t.id].retour = { tube: x.tube, mat: x.mat, di: x.di, de: x.de, L: x.L, ul: x.ul, ta: x.ta, Q: S.QC[t.id], tIn: S.TC[t.id][0], tOut: S.TC[t.id][1],
+          v: PC[t.id].v, j: PC[t.id].j, dp: PC[t.id].dp, impose: !!(t.retour && t.retour.tube) };
+      }
+    }
+    const boucles = B.map(b => {
+      const x = S.trR[b.id];
+      return { id: b.id, nom: b.nom, troncons: b.chemin, circuit: cheminTotal[b.id], piquage: b.piquage, debit: S.qb[b.id],
+        retour: x.tube, matRetour: x.mat, diRetour: x.di, LRetour: x.L, ulRetour: x.ul, taRetour: x.ta, impose: b.R.impose,
+        vRetour: PR[b.id].v, jRetour: PR[b.id].j, dpRetour: PR[b.id].dp, plancherVitesse: S.plancher[b.id], chuteVisee: S.dbou[b.id],
+        pertesAller: b.chemin.reduce((s, id) => s + S.QA[id], 0), pertesRetour: S.QR[b.id],
+        tEntree: S.TA[b.chemin[0]][0], tFin: S.TR[b.id][0], tRetour: S.TR[b.id][1],
+        dpCircuit: circuit[b.id], dpVanne: dpMax - circuit[b.id] };
+    });
     const points = [];
-    res.theta.colA.forEach((x, i) => points.push({ ou: "collecteur aller, tronçon " + (i + 1), t: x[1] }));
-    res.theta.bouRfin.forEach((x, i) => points.push({ ou: "fin du retour de " + (r.boucles[i].nom || "la boucle " + (i + 1)), t: x[1] }));
-    res.theta.colR.forEach((x, i) => points.push({ ou: "collecteur retour, tronçon " + (i + 1), t: x[1] }));
+    for (const t of maint) points.push({ ou: "fin de l'aller du tronçon " + t.id, t: S.TA[t.id][1], cible: t.id });
+    for (const b of B) points.push({ ou: "fin du retour de " + b.nom, t: S.TR[b.id][1], cible: b.id });
+    for (const c of C) points.push({ ou: "retour du tronçon " + c.t.id, t: S.TC[c.t.id][1], cible: c.t.id });
+    points.push({ ou: "retour à la production", t: S.tProd, cible: src.id });
     const pointFroid = points.reduce((a, b) => (b.t < a.t ? b : a));
 
-    if (r.dThetaCal > ECART_CHAUFFE_EAU) alerte("chute", "Chute de calcul de " + r.dThetaCal + " K : l'écart entre aller et retour au chauffe-eau ne doit pas dépasser 5 K.", "NF EN 806-2, § 9.2.1");
-    if (r.tDepart - r.dThetaCal <= T_MIN) alerte("depart", "Départ à " + r.tDepart + " °C : avec la chute de calcul, l'eau descend à 50 °C ou moins.", "NF DTU 60.11 P1-2, § 5 ; arrêté du 23 juin 1978, art. 36");
-    if (pointFroid.t <= T_MIN) alerte("t50", "Température de " + pointFroid.t.toFixed(1) + " °C au point le plus froid (" + pointFroid.ou + ") : le calcul doit viser plus de 50 °C en tout point.", "NF DTU 60.11 P1-2, § 5 ; arrêté du 23 juin 1978, art. 36 § 2");
-    if (r.tDepart - tRetourProduction > ECART_CHAUFFE_EAU + 1e-6) alerte("ecart", "Retour à la production à " + tRetourProduction.toFixed(1) + " °C, soit plus de 5 K sous le départ.", "NF EN 806-2, § 9.2.1");
-    if (res.nonTenue) alerte("dmax", "Chute maximale de " + res.dMax.toFixed(2) + " K au-delà de la chute de calcul, non résorbée par l'itération : revoir la conception des boucles.", "NF DTU 60.11 P1-2, § 5.4.8");
-    res.trR.forEach((x, i) => {
-      const v = vitesse(res.qbou[i], x.di);
-      const nom = r.boucles[i].nom || "boucle " + (i + 1);
-      if (v > V_RETOUR_MAX + 1e-9) alerte("vret", "Retour de " + nom + " à " + v.toFixed(2) + " m/s, au-delà des 0,5 m/s conseillés.", "NF DTU 60.11 P1-2, § 4.2 et 5.4.3");
-      const diAller = Math.min(...bouA[i].map(y => y.di));
-      if (x.di > diAller + 1e-9) alerte("retgros", "Retour de " + nom + " (" + x.tube + ") plus gros qu'un tronçon de son aller : revoir la conception des boucles.", "NF DTU 60.11 P1-2, § 5.4.3");
-    });
-    res.trC.forEach((x, i) => {
-      const v = vitesse(res.qcol[i], x.di);
-      if (v >= V_COLLECTEUR_MAX) alerte("vcol", "Collecteur retour, tronçon " + (i + 1) + " : " + v.toFixed(2) + " m/s, la vitesse doit rester sous 1 m/s.", "NF DTU 60.11 P1-2, § 5.4.6");
-      if (x.di > colA[i].di + 1e-9) alerte("colgros", "Collecteur retour, tronçon " + (i + 1) + " (" + x.tube + ") plus gros que le collecteur aller : revoir la conception du réseau.", "NF DTU 60.11 P1-2, § 5.4.6");
-    });
-    const tous = [...colA, ...bouA.flat(), ...res.trR, ...res.trC];
-    for (const x of tous) {
-      if (x.ul > ulMaxDTU(x.de) + 1e-9) alerte("ulmax", x.tube + " " + MATERIAUX[x.mat].nom + " : Ul de " + x.ul.toFixed(3) + " W/(m.K), au-delà de 3,3 d + 0,22 = " + ulMaxDTU(x.de).toFixed(3) + ".", "NF DTU 60.11 P1-2, § 4.2");
-      if (r.existantHorsVolume && x.ul > ulMaxExistant(x.de) + 1e-9) alerte("ulex", x.tube + " " + MATERIAUX[x.mat].nom + " : Ul au-delà de 2,0 d + 0,18 (classe 3) exigé hors volume chauffé en travaux sur l'existant.", "arrêté du 3 mai 2007 modifié, art. 22");
-      if (MATERIAUX[x.mat].lambdaHypothese && !(x.isolant && x.isolant.ul != null)) alerte("lambda", "Conductivité du " + MATERIAUX[x.mat].nom + " prise égale à celle du polyéthylène haute densité (0,50 W/(m.K)) : matériau absent du tableau 3.", "NF EN ISO 10456, tableau 3 (hypothèse de l'outil)");
+    // Contrôles
+    if (dCal > ECART_CHAUFFE_EAU) alerte("chute", "haute", "Chute de calcul de " + dCal + " K : l'écart entre aller et retour au chauffe-eau ne doit pas dépasser 5 K.", "NF EN 806-2, § 9.2.1");
+    if (tDep - dCal <= T_MIN) alerte("depart", "haute", "Départ à " + tDep + " °C : avec la chute de calcul, l'eau descend à 50 °C ou moins.", "NF DTU 60.11 P1-2, § 5 ; arrêté du 23 juin 1978, art. 36");
+    if (pointFroid.t <= T_MIN) alerte("t50", "haute", "Température de " + pointFroid.t.toFixed(1).replace(".", ",") + " °C au point le plus froid (" + pointFroid.ou + ") : le calcul doit viser plus de 50 °C en tout point.", "NF DTU 60.11 P1-2, § 5 ; arrêté du 23 juin 1978, art. 36 § 2", pointFroid.cible);
+    if (tDep - S.tProd > ECART_CHAUFFE_EAU + 1e-6) alerte("ecart", "haute", "Retour à la production à " + S.tProd.toFixed(1).replace(".", ",") + " °C, soit plus de 5 K sous le départ.", "NF EN 806-2, § 9.2.1", src.id);
+    if (nonTenue) alerte("dmax", "haute", "Chute maximale de " + S.dMax.toFixed(2).replace(".", ",") + " K au-delà de la chute de calcul, non résorbée : revoir la conception des boucles.", "NF DTU 60.11 P1-2, § 5.4.8", S.froid.cible);
+    for (const b of boucles) {
+      if (b.vRetour > V_RETOUR_MAX + 1e-9) alerte("vret", "moyenne", "Retour de " + b.nom + " à " + b.vRetour.toFixed(2).replace(".", ",") + " m/s, au-delà des 0,5 m/s conseillés.", "NF DTU 60.11 P1-2, § 4.2 et 5.4.3", b.id);
+      const diAller = Math.min(...b.troncons.map(id => A[id].di));
+      if (b.diRetour > diAller + 1e-9) alerte("retgros", "haute", "Retour de " + b.nom + " (" + b.retour + ") plus gros qu'un tronçon de son aller : revoir la conception des boucles.", "NF DTU 60.11 P1-2, § 5.4.3", b.id);
     }
-    /* Acier galvanisé (NF DTU 60.1 P1-1-1, § 4.2.2) : 60 °C au plus ; cuivre et galvanisé non
-       admis ensemble dans une boucle de circulation d'ECS. L'eau d'un réseau bouclé passe par
-       tous ses tronçons : un seul tronçon de cuivre avec du galvanisé suffit à l'alerte. */
-    if (tous.some(x => x.mat === "galva")) {
-      if (r.tDepart > GALVA_TMAX) alerte("galva60", "Acier galvanisé parcouru par de l'eau à " + r.tDepart + " °C : 60 °C au plus, sinon abaisseur de température.", "NF DTU 60.1 P1-1-1, § 4.2.2");
-      if (tous.some(x => x.mat === "cuivre")) alerte("galvacu", "Cuivre et acier galvanisé associés dans le réseau bouclé : association non admise.", "NF DTU 60.1 P1-1-1, § 4.2.2");
+    for (const c of C) {
+      const r = lignes[c.t.id].retour;
+      if (r.v >= V_COLLECTEUR_MAX) alerte("vcol", "haute", "Retour du tronçon " + c.t.id + " : " + r.v.toFixed(2).replace(".", ",") + " m/s, la vitesse doit rester sous 1 m/s.", "NF DTU 60.11 P1-2, § 5.4.6", c.t.id);
+      if (r.di > A[c.t.id].di + 1e-9) alerte("colgros", "haute", "Retour du tronçon " + c.t.id + " (" + r.tube + ") plus gros que son aller : revoir la conception du réseau.", "NF DTU 60.11 P1-2, § 5.4.6", c.t.id);
     }
-    if (r.usage && !USAGES_DOMAINE.includes(r.usage)) alerte("domaine", "Le NF DTU 60.11 P1-2 vise l'habitation et les bureaux : appliqué ici par extension.", "NF DTU 60.11 P1-2, § 1");
+    for (const t of maint) controleUl(A[t.id], t.id);
+    for (const b of B) controleUl(S.trR[b.id], b.id);
+    for (const c of C) controleUl(S.trC[c.t.id], c.t.id);
+    controleGalva([...maint.map(t => A[t.id]), ...B.map(b => S.trR[b.id]), ...C.map(c => S.trC[c.t.id])], true);
+    controleDomaine();
 
-    return {
-      source: SOURCE, tDepart: r.tDepart, dThetaCal: r.dThetaCal,
-      boucles: r.boucles.map((b, i) => ({ nom: b.nom || "Boucle " + (i + 1), debit: res.qbou[i], retour: res.trR[i].tube,
-        diRetour: res.trR[i].di, vRetour: vitesse(res.qbou[i], res.trR[i].di), plancherVitesse: res.plancher[i],
-        chuteVisee: res.dbou[i], pertesAller: somme(res.Q.bouA[i]), pertesRetour: res.Q.bouR[i],
-        tEntree: res.theta.bouA[i][0][0], tFin: res.theta.bouRfin[i][1],
-        dpCircuit: circuits[i], dpVanne: dpMax - circuits[i] })),
-      collecteur: res.qcol.map((q, i) => ({ debit: q, aller: colA[i].tube, retour: res.trC[i].tube, vAller: vitesse(q, colA[i].di),
-        vRetour: vitesse(q, res.trC[i].di), pertesAller: res.Q.colA[i], pertesRetour: res.Q.colR[i],
-        tAller: res.theta.colA[i], tRetour: res.theta.colR[i] })),
-      troncons: { colA, bouA, bouR: res.trR, colR: res.trC },
-      debitTotal: res.qcol[0], pertesAller, pertesRetour, pertes: pertesAller + pertesRetour,
-      tRetourProduction, chuteMax: res.dMax, pointFroid, iterations: res.ajustements,
-      dpMax, circuitDefavorise: iDefavorise, hmtPa, hmtmCE: hmtPa / 9810,
-      alertes
-    };
+    return sortie({ troncons: lignes, boucles, antennes, debitTotal: B.reduce((s, b) => s + S.qb[b.id], 0),
+      pertesAller, pertesRetour, pertes: pertesAller + pertesRetour, tRetourProduction: S.tProd, chuteMax: S.dMax,
+      pointFroid, iterations: ajust, nonTenue, dpMax, circuitDefavorise: defav.id, hmtPa, hmtmCE: hmtPa / 9810 });
+  }
+
+  /* Réseau décrit comme au § 5.2 : un collecteur et n boucles, la boucle i piquée au bout du
+     tronçon i du collecteur. Converti en arbre pour calculerReseau ; le dernier tronçon du
+     collecteur, qui ne dessert plus que la dernière boucle, en fait partie.
+     r : { tDepart, dThetaCal, ..., collecteur: [{ aller, retour }], boucles: [{ nom, aller: [], retour }] }
+     Tronçon : { L, mat, tube, de (diamètre extérieur à saisir), isolant, ta }. */
+  function calculerBouclage(r) {
+    const n = r.boucles.length;
+    if (r.collecteur.length !== n) throw new Error("Un tronçon de collecteur par boucle (§ 5.2)");
+    const conv = x => { const o = Object.assign({}, x || {}); if (o.de != null) { o.dext = o.de; delete o.de; } return o; };
+    const noeuds = [{ id: "P", type: "source", nom: "Production" }], troncons = [];
+    let amont = "P";
+    for (let i = 0; i < n; i++) {
+      const c = "C" + (i + 1);
+      noeuds.push({ id: c, type: "noeud", nom: "" });
+      troncons.push(Object.assign(conv(r.collecteur[i].aller), { id: "TC" + (i + 1), de: amont, vers: c, retour: conv(r.collecteur[i].retour) }));
+      amont = c;
+      let u = c;
+      r.boucles[i].aller.forEach((x, k) => {
+        const fin = k === r.boucles[i].aller.length - 1, v = fin ? "F" + (i + 1) : "B" + (i + 1) + "_" + (k + 1);
+        noeuds.push(fin ? { id: v, type: "boucle", nom: r.boucles[i].nom || "Boucle " + (i + 1), retour: conv(r.boucles[i].retour) } : { id: v, type: "noeud", nom: "" });
+        troncons.push(Object.assign(conv(x), { id: "TB" + (i + 1) + "_" + (k + 1), de: u, vers: v }));
+        u = v;
+      });
+    }
+    const res = calculerReseau(Object.assign({}, r, { mode: "boucle", noeuds, troncons }));
+    if (res.erreurs.length) throw new Error(res.erreurs[0]);
+    const parFin = {};
+    for (const b of res.boucles) parFin[b.id] = b;
+    const collecteur = r.collecteur.map((c, i) => {
+      const t = res.troncons["TC" + (i + 1)];
+      const b = parFin["F" + (i + 1)];
+      return t.retour
+        ? { debit: t.q, aller: t.tube, retour: t.retour.tube, vAller: t.v, vRetour: t.retour.v, pertesAller: t.Q, pertesRetour: t.retour.Q, tAller: [t.tIn, t.tOut], tRetour: [t.retour.tIn, t.retour.tOut] }
+        : { debit: t.q, aller: t.tube, retour: b.retour, vAller: t.v, vRetour: b.vRetour, pertesAller: t.Q, pertesRetour: 0, tAller: [t.tIn, t.tOut], tRetour: null };
+    });
+    return Object.assign(res, { collecteur });
   }
 
   /* Ruban chauffant (NF DTU 60.1 P1-1-1, § 4.5.2, note) : pas de débit, pertes compensées sur
@@ -357,7 +557,7 @@
   const API = { SOURCE, C_EAU, HE, V_RETOUR_MIN, V_RETOUR_MAX, V_COLLECTEUR_MAX, T_MIN, MAJORATION_SINGULIERES,
     ANTENNE_LMAX, ANTENNE_VMAX, ECART_CHAUFFE_EAU, GALVA_TMAX, USAGES_DOMAINE, MATERIAUX, CLASSES,
     catalogue, tubeDe, ulClasse, classeAtteinte, ulMaxDTU, ulMaxExistant, ulFormule1, ulTroncon, perte, vitesse,
-    debitVitesse, jPa, calculerBouclage, tracage, antenne };
+    debitVitesse, jPa, section, tubeParDefaut, calculerReseau, calculerBouclage, tracage, antenne };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else racine.DTU6011P12 = API;
 })(this);

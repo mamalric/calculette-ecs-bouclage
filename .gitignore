@@ -30,3 +30,6 @@ desktop.ini
 
 # Fichiers de travail
 *.bak
+
+# Aperçu local (serveur de développement)
+.claude/launch.json

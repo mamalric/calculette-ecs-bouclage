@@ -171,6 +171,85 @@ test("traçage : pertes de l'aller à la température maintenue", () => {
   assert.ok(D.tracage([{ L: 50, mat: "cuivre", tube: "28 × 1,0", isolant: { classe: 4 } }], 48).alertes.some(a => a.code === "t50"));
 });
 
+// Réseau en arbre, comme le synoptique le décrit : production P, collecteur P-N1, sous-collecteur
+// N1-N2 qui dessert deux boucles, une troisième boucle piquée sur N1, une antenne sur N2.
+function arbre(extra) {
+  const iso = { classe: 4 };
+  return Object.assign({ mode: "boucle", tDepart: 60, dThetaCal: 5, usage: "habitation", defaut: { mat: "cuivre", isolant: iso, ta: 20 },
+    noeuds: [{ id: "P", type: "source", nom: "Production" }, { id: "N1", type: "noeud" }, { id: "N2", type: "noeud" }, { id: "N3", type: "noeud" },
+      { id: "F1", type: "boucle", nom: "B1" }, { id: "F2", type: "boucle", nom: "B2" }, { id: "F3", type: "boucle", nom: "B3" }, { id: "A1", type: "noeud" }],
+    troncons: [
+      { id: "T1", de: "P", vers: "N1", L: 25, tube: "42 × 1,0" },
+      { id: "T2", de: "N1", vers: "N2", L: 15, tube: "35 × 1,0" },
+      { id: "T3", de: "N2", vers: "F1", L: 30, tube: "22 × 1,0" },
+      { id: "T4", de: "N2", vers: "N3", L: 10, tube: "22 × 1,0" },
+      { id: "T5", de: "N3", vers: "F2", L: 20, tube: "18 × 1,0" },
+      { id: "T6", de: "N1", vers: "F3", L: 40, tube: "22 × 1,0" },
+      { id: "T7", de: "N2", vers: "A1", L: 10, tube: "16 × 1,0" }] }, extra || {});
+}
+
+test("arbre : rôles des tronçons, débits cumulés et retours (§ 5.2, 5.4.4, 5.4.5)", () => {
+  const r = D.calculerReseau(arbre());
+  assert.deepStrictEqual(r.erreurs, []);
+  const T = r.troncons, b = Object.fromEntries(r.boucles.map(x => [x.id, x]));
+  assert.deepStrictEqual(["T1", "T2", "T3", "T4", "T5", "T6", "T7"].map(id => T[id].role),
+    ["collecteur", "collecteur", "boucle", "boucle", "boucle", "boucle", "antenne"]);
+  assert.deepStrictEqual(b.F2.troncons, ["T4", "T5"]);              // la boucle 2 part du piquage N2
+  assert.strictEqual(b.F2.piquage, "N2");
+  proche(b.F2.LRetour, 30, 1e-12);                                  // retour de la longueur de son aller
+  proche(T.T2.q, b.F1.debit + b.F2.debit, 1e-12);
+  proche(T.T1.q, b.F1.debit + b.F2.debit + b.F3.debit, 1e-12);
+  proche(r.debitTotal, T.T1.q, 1e-12);
+  proche(T.T1.retour.L, 25, 1e-12);                                 // retour du collecteur sur le même chemin
+  assert.ok(T.T1.retour.v < D.V_COLLECTEUR_MAX && T.T2.retour.v < D.V_COLLECTEUR_MAX);
+  assert.ok(r.chuteMax <= 5 + 1e-6);
+  proche(r.pertes, D.C_EAU * r.debitTotal * (60 - r.tRetourProduction), 1e-6);
+  // Circuit le plus défavorisé : vanne nulle ; les autres boucles ont une vanne à régler
+  assert.strictEqual(r.boucles.find(x => x.id === r.circuitDefavorise).dpVanne, 0);
+  assert.ok(r.boucles.every(x => x.dpVanne >= 0));
+  assert.deepStrictEqual(b.F2.circuit, ["T1", "T2", "T4", "T5"]);
+  // L'antenne de 10 m dépasse les 8 m du § 4.3, son volume reste sous 3 litres
+  assert.strictEqual(r.antennes.length, 1);
+  proche(r.antennes[0].volume, Math.PI * 0.014 * 0.014 / 4 * 10 * 1000, 1e-12);
+  assert.ok(codes(r).includes("l8") && !codes(r).includes("v3"));
+});
+
+test("arbre : erreurs et alertes de saisie", () => {
+  const sans = arbre(); sans.noeuds = sans.noeuds.map(n => n.type === "boucle" ? Object.assign({}, n, { type: "noeud" }) : n);
+  assert.ok(D.calculerReseau(sans).erreurs[0].startsWith("Aucune fin de boucle"));
+  const def = arbre(); delete def.troncons[5].tube;
+  assert.ok(codes(D.calculerReseau(def)).includes("tubedef"));
+  const deux = arbre(); deux.noeuds.push({ id: "P2", type: "source" });
+  assert.ok(D.calculerReseau(deux).erreurs.length);
+  const imp = arbre(); imp.noeuds[4].retour = { tube: "28 × 1,0" };      // retour imposé plus gros que l'aller
+  const ri = D.calculerReseau(imp);
+  assert.strictEqual(ri.boucles.find(x => x.id === "F1").retour, "28 × 1,0");
+  assert.ok(codes(ri).includes("retgros"));
+});
+
+test("sans maintien : 3 litres au plus de la production au puisage (art. 36)", () => {
+  const r = D.calculerReseau({ mode: "sans", tDepart: 60, defaut: { mat: "cuivre" },
+    noeuds: [{ id: "P", type: "source" }, { id: "N1", type: "noeud" }, { id: "N2", type: "noeud" }, { id: "N3", type: "noeud" }],
+    troncons: [{ id: "T1", de: "P", vers: "N1", L: 6, tube: "22 × 1,0" }, { id: "T2", de: "N1", vers: "N2", L: 4, tube: "16 × 1,0" }, { id: "T3", de: "N1", vers: "N3", L: 1, tube: "14 × 1,0" }] });
+  // N2 : 6 m de 22 x 1 (1,88 l) et 4 m de 16 x 1 (0,62 l) ; N3 : 1,88 + 0,11 l
+  assert.strictEqual(r.antennes.length, 2);
+  const a = Object.fromEntries(r.antennes.map(x => [x.fin, x]));
+  proche(a.N2.volume, (Math.PI * 0.02 * 0.02 / 4 * 6 + Math.PI * 0.014 * 0.014 / 4 * 4) * 1000, 1e-12);
+  assert.ok(!codes(r).includes("v3"));
+  const long = D.calculerReseau({ mode: "sans", tDepart: 60, defaut: { mat: "cuivre" },
+    noeuds: [{ id: "P", type: "source" }, { id: "N1", type: "noeud" }], troncons: [{ id: "T1", de: "P", vers: "N1", L: 12, tube: "22 × 1,0" }] });
+  assert.ok(codes(long).includes("v3"));
+});
+
+test("traçage : pertes du réseau tracé, cuivre en amont du galvanisé", () => {
+  const r = D.calculerReseau({ mode: "tracage", tDepart: 60, tMaintien: 55, defaut: { mat: "cuivre", isolant: { classe: 4 }, ta: 20 },
+    noeuds: [{ id: "P", type: "source" }, { id: "N1", type: "noeud" }, { id: "N2", type: "noeud" }],
+    troncons: [{ id: "T1", de: "P", vers: "N1", L: 30, tube: "28 × 1,0" }, { id: "T2", de: "N1", vers: "N2", L: 20, mat: "galva", tube: "DN 15" }] });
+  proche(r.pertes, D.ulClasse(4, 28) * 30 * 35 + D.ulClasse(4, 21.3) * 20 * 35, 1e-9);
+  assert.ok(codes(r).includes("cuamont"));
+  assert.ok(!codes(r).includes("galva60"));
+});
+
 function casV24Entree() {
   return { tDepart: 60, dThetaCal: 5, usage: "logement",
     collecteur: [{ aller: { L: 0, mat: "cuivre", tube: "28 × 1,0", isolant: { classe: 4 } } }],

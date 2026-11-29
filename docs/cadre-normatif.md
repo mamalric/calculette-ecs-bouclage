@@ -133,9 +133,10 @@ La méthode du DTU travaille boucle par boucle et tronçon de collecteur par tro
 ### 6.1 Fichiers
 
 - `src/en12831_3.js` : production et stockage selon la NF EN 12831-3 (valeurs de l'annexe B, courbes cumulées au pas d'une minute, capacités, pertes, délai, dimensionnement). Tests : `node tests/test_en12831_3.js` (11 tests).
-- `src/dtu6011_p12.js` : réseau bouclé selon le NF DTU 60.11 P1-2 (formules 1 à 4, § 5.4.2 à 5.4.11, § 5.5), traçage, antennes, et contrôles des textes du § 1. Tests : `node tests/test_dtu6011_p12.js` (13 tests).
+- `src/dtu6011_p12.js` : réseau bouclé selon le NF DTU 60.11 P1-2 (formules 1 à 4, § 5.4.2 à 5.4.11, § 5.5), traçage, distribution sans maintien, antennes, et contrôles des textes du § 1. Il calcule un réseau en arbre (`calculerReseau`, celui que trace le synoptique) ; la description linéaire du § 5.2 (`calculerBouclage`) en est un cas particulier. Tests : `node tests/test_dtu6011_p12.js` (17 tests).
+- `ecs.html` et `src/ecs.js` : la page du bouclage, au format de la Calculette Eau froide (onglets, synoptique tracé à la souris, note de calcul à la charte B27), avec `src/synoptique.js`, `src/charte.js`, `src/note_b27.js`, `src/charte_b27.js`, `src/materiaux_svg.js` et `src/style.css` repris d'Eau froide et adaptés (retour dessiné en pointillé le long de l'aller, fins de boucle). Vérifiée dans le navigateur le 2026-11-29 sur l'exemple, avec une boucle tracée à la souris, un retour imposé, les trois modes de maintien et la note.
 
-Les deux fichiers n'utilisent ni le DOM ni aucune dépendance : la page les chargera tels quels. L'interface de la v24 ne s'en sert pas encore.
+Les moteurs n'utilisent ni le DOM ni aucune dépendance. La v24 (`index.html`) reste la page en ligne pour les besoins et la production, que la NF EN 12831-3 n'a pas encore remplacés dans une page.
 
 ### 6.2 Choix d'interprétation, à relire par Marius
 
@@ -150,7 +151,10 @@ NF EN 12831-3 :
 
 NF DTU 60.11 P1-2 :
 
-- Réseau décrit comme au § 5.2 : un collecteur découpé en tronçons, la boucle i piquée au bout du tronçon i ; une boucle peut avoir plusieurs tronçons d'aller.
+- Réseau en arbre, de la production aux fins de boucle. Le rôle de chaque tronçon d'aller vient du nombre de fins de boucle qu'il dessert : plusieurs, c'est un collecteur (§ 5.2), dont le retour suit le même chemin ; une seule, il appartient à cette boucle, qui part de son piquage ; aucune, c'est une antenne, non maintenue, contrôlée à 8 m (§ 4.3) et 3 litres (art. 36). Un sous-collecteur qui dessert deux colonnes est donc un collecteur comme un autre.
+- Retour d'une boucle : une seule canalisation, de la longueur de l'aller de la boucle, du matériau et du calorifuge de son premier tronçon, dans l'ambiance moyenne de l'aller pondérée par les longueurs (mêmes pertes qu'un retour posé le long de chaque tronçon) ; chaque valeur se remplace par une saisie, le diamètre aussi (retour imposé, contrôlé).
+- Diamètre du collecteur retour (§ 5.4.6, "vitesse inférieure à 1 m/s") : le plus petit tube du matériau qui tient cette vitesse.
+- Diamètre de l'aller : une donnée, issue du dimensionnement de la distribution (§ 5.4.1, renvoi au NF DTU 60.11 P1-1) ; laissé vide, il est pris au tube le plus proche de 20 mm intérieurs et signalé.
 - Températures moyennes des tronçons recalculées jusqu'à convergence (tableau 2, étape 3), mélange des retours au collecteur pondéré par les débits.
 - Chute maximale (§ 5.4.8) : prise au point le plus froid du collecteur retour ; les boucles i à n voient leur chute réduite dans le rapport Δθmax/Δθcal, et le calcul recommence jusqu'à tenir Δθcal. Une boucle tenue à 0,2 m/s garde ce débit tant que la chute réduite ne le dépasse pas.
 - Retour "plus gros que l'aller" (§ 5.4.3) : comparé au plus petit tronçon de l'aller de la boucle, lecture prudente quand l'aller change de diamètre.
@@ -160,4 +164,4 @@ NF DTU 60.11 P1-2 :
 - Diamètres intérieurs du cuivre 28, 35 et 42 x 1,0 : 25, 32 et 39 mm comme au tableau 4 du NF DTU 60.11 P1-1, gardés tels quels. Acier galvanisé DN 15 : 16,7/21,3 du § 4.2 du P1-2 (le tableau 11 du P1-1 arrondit à 16 mm).
 - Contrôles levés en alerte avec leur texte : chute de calcul au-delà de 5 K et retour à la production plus de 5 K sous le départ (NF EN 806-2, § 9.2.1) ; départ moins chute de calcul à 50 °C ou moins, point le plus froid à 50 °C ou moins (DTU § 5, arrêté du 23 juin 1978, art. 36) ; vitesses de retour et de collecteur, retour plus gros que l'aller (§ 4.2, 5.4.3, 5.4.6) ; Ul au-delà de 3,3 d + 0,22 (§ 4.2) ; en travaux sur l'existant hors volume chauffé, Ul au-delà de la classe 3 (arrêté du 3 mai 2007, art. 22) ; acier galvanisé au-dessus de 60 °C ou avec du cuivre (NF DTU 60.1 P1-1-1, § 4.2.2) ; usage hors habitation et bureaux (DTU § 1) ; antenne au-delà de 3 L ou de 8 m (art. 36, DTU § 4.3).
 
-Cas de la v24 par défaut recalculé par le moteur (100 m d'aller en cuivre 28 x 1, retour de même longueur, classe 4, 60 °C, 20 °C, chute 5 K) : 1,53 kW de pertes et 528 L/h, soit le double des 264 L/h que la v24 tire des mêmes pertes ; le retour en 14 x 1 dépasserait 0,5 m/s, le calcul le porte en 22 x 1.
+Cas de la v24 par défaut recalculé par le moteur (une boucle sans collecteur, 100 m d'aller en cuivre 28 x 1, retour de même longueur, classe 4, 60 °C, 20 °C, chute 5 K) : 1,53 kW de pertes et 528 L/h, soit le double des 264 L/h que la v24 tire des mêmes pertes ; le retour en 14 x 1 dépasserait 0,5 m/s, le calcul le porte en 22 x 1.

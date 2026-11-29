@@ -189,12 +189,12 @@
    "y": 520.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Mode de maintien",
    "texte": [
     "bouclé, ruban chauffant ou sans"
    ],
-   "note": "v24, calcul à reprendre"
+   "note": "page ecs.html, 3 modes"
   },
   {
    "id": "m1",
@@ -207,7 +207,7 @@
    "texte": [
     "avant-projet, guide COSTIC"
    ],
-   "note": "signalée hors norme"
+   "note": "v24, à reprendre en page"
   },
   {
    "id": "m2",
@@ -215,12 +215,12 @@
    "y": 520.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "a_faire",
+   "etat": "fait",
    "titre": "Synoptique du réseau",
    "texte": [
-    "boucles, collecteurs, isolant"
+    "tracé, fins de boucle, retours"
    ],
-   "note": "comme Eau froide"
+   "note": "page ecs.html"
   },
   {
    "id": "m3",
@@ -228,12 +228,12 @@
    "y": 520.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Pertes thermiques",
    "texte": [
     "Ul formule (1), tronçon par tronçon"
    ],
-   "note": "§ 5.3, moteur testé"
+   "note": "§ 5.3, vérifié en page"
   },
   {
    "id": "m4",
@@ -241,12 +241,12 @@
    "y": 520.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Débits et diamètres",
    "texte": [
     "boucles à Δθ/2, retours 0,2 à 0,5 m/s"
    ],
-   "note": "§ 5.4.2 à 5.4.8, testés"
+   "note": "§ 5.4.2 à 5.4.8, vérifiés"
   },
   {
    "id": "m5",
@@ -254,12 +254,12 @@
    "y": 520.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Pertes de charge et pompe",
    "texte": [
     "formule du § 5.5, défavorisé"
    ],
-   "note": "§ 5.4.9 à 5.4.11, testés"
+   "note": "§ 5.4.9 à 5.4.11, vérifiés"
   },
   {
    "id": "m7",
@@ -267,12 +267,12 @@
    "y": 640.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Sans maintien",
    "texte": [
     "volume de l'antenne : 3 L, 8 m"
    ],
-   "note": "art. 36, DTU § 4.3, testé"
+   "note": "art. 36, DTU § 4.3, vérifié"
   },
   {
    "id": "m6",
@@ -293,12 +293,12 @@
    "y": 640.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Contrôles",
    "texte": [
     "50 °C partout, 5 K, Ul plafond"
    ],
-   "note": "moteur testé, textes cités"
+   "note": "alertes avec leur texte"
   },
   {
    "id": "s0",
@@ -371,12 +371,12 @@
    "y": 840.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "a_faire",
+   "etat": "en_cours",
    "titre": "Note de calcul",
    "texte": [
     "charte B27, textes cités"
    ],
-   "note": "comme Eau froide"
+   "note": "bouclage fait, production à venir"
   },
   {
    "id": "d1",
