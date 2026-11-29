@@ -135,8 +135,9 @@ La méthode du DTU travaille boucle par boucle et tronçon de collecteur par tro
 - `src/en12831_3.js` : production et stockage selon la NF EN 12831-3 (valeurs de l'annexe B, courbes cumulées au pas d'une minute, capacités, pertes, délai, dimensionnement). Tests : `node tests/test_en12831_3.js` (11 tests).
 - `src/dtu6011_p12.js` : réseau bouclé selon le NF DTU 60.11 P1-2 (formules 1 à 4, § 5.4.2 à 5.4.11, § 5.5), traçage, distribution sans maintien, antennes, et contrôles des textes du § 1. Il calcule un réseau en arbre (`calculerReseau`, celui que trace le synoptique) ; la description linéaire du § 5.2 (`calculerBouclage`) en est un cas particulier. Tests : `node tests/test_dtu6011_p12.js` (17 tests).
 - `ecs.html` et `src/ecs.js` : la page du bouclage, au format de la Calculette Eau froide (onglets, synoptique tracé à la souris, note de calcul à la charte B27), avec `src/synoptique.js`, `src/charte.js`, `src/note_b27.js`, `src/charte_b27.js`, `src/materiaux_svg.js` et `src/style.css` repris d'Eau froide et adaptés (retour dessiné en pointillé le long de l'aller, fins de boucle). Vérifiée dans le navigateur le 2026-11-29 sur l'exemple, avec une boucle tracée à la souris, un retour imposé, les trois modes de maintien et la note.
+- `src/production.js` : l'onglet "Besoins et production" de la même page, sur le moteur `src/en12831_3.js` : postes de besoin de l'annexe B, profil horaire, stockage à charge, mélangé ou production sans stockage, couples volume-puissance, courbes cumulées, pertes du bouclage reprises du synoptique, contrôles, et sa part de la note de calcul et de la synthèse. Vérifié dans le navigateur le 2026-11-29 sur l'exemple (12 logements, 48,3 kWh/j, 500 l à charge et 3,1 kW), dans les trois types de production, avec un profil saisi et un poste du tableau B.4.
 
-Les moteurs n'utilisent ni le DOM ni aucune dépendance. La v24 (`index.html`) reste la page en ligne pour les besoins et la production, que la NF EN 12831-3 n'a pas encore remplacés dans une page.
+Les moteurs n'utilisent ni le DOM ni aucune dépendance. La v24 (`index.html`) reste la page en ligne tant que `ecs.html` n'a pas été relue par Marius et publiée.
 
 ### 6.2 Choix d'interprétation, à relire par Marius
 
@@ -148,6 +149,15 @@ NF EN 12831-3 :
 - Tableau B.8 (pertes en veille) interpolé linéairement entre les volumes du tableau ; au-delà de 2 000 L, la valeur se saisit (le tableau s'arrête là).
 - Exemple du FD CEN/TR 12831-4 : son tableau 1 se retrouve à moins d'une minute de chauffe près avec un délai de 30 min, pas avec les 70 min annoncés dans ses données (écarts de plusieurs kWh). Le test documente cette incohérence de l'exemple.
 - Garde-fous de l'outil, absents de la norme : la puissance retenue n'est jamais inférieure à la moyenne journalière des besoins et des pertes (sinon un grand stockage se vide de jour en jour), et chaque couple volume-puissance est vérifié sur deux journées enchaînées.
+- Logements (formules B.1 à B.5) : calcul logement par logement, à partir de la surface habitable de chacun ; un poste regroupe des logements de même surface. Le besoin obtenu est à 60 °C avec une eau froide à 13,5 °C, comme le tableau B.4.
+- Litres par personne (tableau B.5) : la valeur proposée est le haut de la fourchette, modifiable ; elle s'entend à la température de puisage (formule 20), 42 °C par défaut (tableau B.6).
+- Un seul profil horaire pour tout le bâtiment, même quand les postes relèvent d'usages différents ; un profil saisi part d'une copie du profil affiché et reste signalé.
+- Le besoin de chaque heure est réparti également sur ses 60 minutes : avec les profils assez réguliers du tableau B.2, un petit stockage suffit souvent ; c'est la méthode de la norme (§ 6.5.1, profils horaires suffisants).
+- Pertes de distribution : celles du réseau bouclé calculé sur le synoptique (§ 6.4.2.6 : seuls les tronçons à boucle de circulation comptent) ; avec un ruban chauffant, aucune, le ruban les compensant ; une valeur saisie reste possible.
+- Production sans stockage : les pertes du bouclage s'ajoutent à la puissance de la formule (18), comme la formule (13) les retranche de la puissance nominale d'un stockage.
+- Couples volume-puissance toujours calculés avec les pertes en veille par défaut du tableau B.8 ; la valeur du fabricant (ou la valeur S) ne s'applique qu'au volume retenu.
+- Valeurs par défaut de la page, données du projet à confirmer : sonde à mi-hauteur (hrel = 0,5, comme l'exemple du FD CEN/TR 12831-4), local de stockage à 20 °C, chaudière au sol (6 min, tableau B.10), température de charge de 70 °C en stockage mélangé.
+- Contrôles ajoutés : stockage de 400 l ou plus sous 55 °C (arrêté du 23 juin 1978, art. 36 et annexe 1), départ du bouclage au-dessus de la température maximale de stockage, température de charge au-dessous du stockage (formule 14), alimentation non assurée (§ 6.4.3.3).
 
 NF DTU 60.11 P1-2 :
 

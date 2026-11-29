@@ -423,3 +423,21 @@ table.res tr.tot td{font-weight:700;background:var(--papier-2)}
 .legende-syn .trait-leg.antenne{border-top:2.4px dotted var(--discret)}
 .fld .sous{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 table.res td.retour-l{color:var(--froid)}
+/* ---- Onglet besoins et production : séries des courbes (validées en clair et en sombre), postes, profil saisi */
+:root{--serie-besoin:#1b6fb0;--serie-fourni:#c2452d}
+[data-theme="dark"]{--serie-besoin:#4a9be0;--serie-fourni:#e0694f}
+table.postes td{vertical-align:top}
+table.postes select{max-width:330px}
+table.postes input[type=text]{width:150px}
+table.postes input[type=number]{width:86px}
+table.postes .sous{display:block;font-size:11.5px;color:var(--discret);white-space:normal;max-width:330px;margin-top:4px;line-height:1.4}
+table.postes tfoot td{font-weight:700;background:var(--papier-2)}
+.info-fld{font-size:11.5px;color:var(--discret)}
+.profil-saisi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:12px 0}
+.profil-saisi label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--discret)}
+@media (max-width: 480px){ .profil-saisi{grid-template-columns:repeat(3,minmax(0,1fr))} }
+#graphProfil{margin-top:10px}
+.graphe{position:relative}
+.bulle-graphe{position:absolute;pointer-events:none;z-index:2;background:var(--papier);border:1px solid var(--ligne);border-radius:var(--rayon-s);box-shadow:var(--ombre);padding:6px 10px;font-size:12px;line-height:1.5;white-space:nowrap;color:var(--encre)}
+details.horaire{margin-top:10px}
+details.horaire summary{cursor:pointer;font-size:12.5px;color:var(--encre-2)}

@@ -4,6 +4,7 @@
 (function () {
   "use strict";
   const D = window.DTU6011P12;
+  const P = window.ECS_PRODUCTION;
   const CLE = "calculette_ecs_bouclage";
   const $ = id => document.getElementById(id);
   const message = CHARTE.message;
@@ -24,7 +25,8 @@
         pdcGenerateur: 0, pdcSingulieres: 0, existant: false,
         etages: [{ nom: "Sous-sol", altitude: -3 }, { nom: "RDC", altitude: 0 }, { nom: "R+1", altitude: 3 }] },
       noeuds: [{ id: "P", nom: "Production ECS", type: "source", etage: 0, hauteur: 0, x: 0, y: yNiv(0) }],
-      troncons: [], trace: Synoptique.VERSION_TRACE
+      troncons: [], trace: Synoptique.VERSION_TRACE,
+      production: P.defaut()
     };
   }
   function exemple() {
@@ -43,11 +45,12 @@
       { id: "T5", de: "N1", vers: "N2", longueur: 18, tube: "28 × 1,0", ta: 12 },
       { id: "T6", de: "N2", vers: "F2", longueur: 13, tube: "22 × 1,0" }
     ];
+    r.production.postes = [{ cle: "log:collectif", nom: "Logements T3", n: 8, surface: 65 }, { cle: "log:collectif", nom: "Logements T2", n: 4, surface: 45 }];
     return r;
   }
 
   let reseau = charger() || vierge();
-  let resultat = null;
+  let resultat = null, prod = null, cleProd = "", alertesBouclage = [];
   function charger() {
     try { const s = localStorage.getItem(CLE); return s ? JSON.parse(s) : null; } catch (e) { return null; }
   }
@@ -144,10 +147,28 @@
   /* ---------------- calcul */
   function recalculer(sauver = true) {
     resultat = D.calculerReseau(entree());
+    const c = calculerProduction();
     syn.dessiner();
     resultats();
+    if (c) P.afficher(prod, reseau.production, false);
     resultatSelection();
     if (sauver) memoriser();
+  }
+  /* Production (NF EN 12831-3) : refaite seulement quand ses données, les pertes du bouclage ou
+     le départ changent, pour garder le synoptique fluide. Renvoie vrai si elle a été refaite. */
+  function calculerProduction(force) {
+    const p = reseau.parametres;
+    const cle = JSON.stringify([reseau.production, p.mode, p.tDepart, resultat && resultat.boucles.length ? Math.round(resultat.pertes * 10) : null]);
+    if (!force && cle === cleProd && prod) return false;
+    cleProd = cle;
+    prod = P.calculer(reseau.production, resultat, p);
+    return true;
+  }
+  function changementProduction(complet) {
+    calculerProduction(true);
+    P.afficher(prod, reseau.production, complet);
+    resumer(alertesBouclage);
+    memoriser();
   }
 
   /* ---------------- couleurs du synoptique */
@@ -281,6 +302,7 @@
       }).join("") + "</tbody>" : "";
 
     $("hypotheses").innerHTML = hypotheses().map(t => `<li>${esc(t)}</li>`).join("");
+    alertesBouclage = al;
     resumer(al);
   }
   for (const tab of ["tabBoucles", "tabTroncons", "tabAntennes", "pompe"]) $(tab).addEventListener("click", e => {
@@ -582,8 +604,10 @@
   /* ---------------- fichiers */
   $("bCadrer").addEventListener("click", () => syn.cadrer());
   function remplacer(r) {
-    reseau = r; syn.normaliser(); syn.sel = { type: "noeud", id: (reseau.noeuds.find(n => n.type === "source") || {}).id };
-    initAffaire(); parametres(); recalculer(); panneau();
+    reseau = r; reseau.production = P.normaliser(reseau.production);
+    syn.normaliser(); syn.sel = { type: "noeud", id: (reseau.noeuds.find(n => n.type === "source") || {}).id };
+    initAffaire(); parametres(); P.remplir(reseau.production); cleProd = ""; recalculer(); panneau();
+    P.afficher(prod, reseau.production, true);
     if (!$("onglet-reseau").hidden) syn.cadrer(); else cadre = false;
   }
   $("bNouveau").addEventListener("click", () => { if (confirm("Effacer le réseau en cours ?")) remplacer(vierge()); });
@@ -616,30 +640,38 @@
     NB.formulaireAffaire($("formNote"), reseau.affaire, change, ["phase", "numero", "reference", "date", "moa", "moaAdresse", "archi", "archiAdresse", "verifie"]);
   }
   function noteECS() {
-    const r = resultat, p = reseau.parametres, a = reseau.affaire, m = r.mode;
-    const n = new NoteB27(a, "Maintien en température de l'eau chaude sanitaire", "bouclage ECS");
+    const r = resultat, p = reseau.parametres, a = reseau.affaire, m = r.mode, pr = reseau.production;
+    const avecProd = pr.postes.length > 0, avecReseau = reseau.troncons.length > 0;
+    const n = new NoteB27(a, avecProd ? (avecReseau ? "Production et maintien en température de l'eau chaude sanitaire" : "Production d'eau chaude sanitaire") : "Maintien en température de l'eau chaude sanitaire", avecProd ? "ECS" : "bouclage ECS");
     const boucle = m === "boucle" && r.boucles.length > 0;
     n.titre1("Objet");
-    n.para(m === "boucle" ? "La présente note dimensionne le réseau bouclé d'eau chaude sanitaire de l'opération : pertes thermiques, débits de bouclage, diamètres des retours, températures, pertes de charge, circulateur et équilibrage des boucles."
-      : m === "tracage" ? "La présente note dimensionne le maintien en température de l'eau chaude sanitaire de l'opération par ruban chauffant : pertes thermiques de l'aller et puissance à compenser."
-      : "La présente note vérifie que la distribution d'eau chaude sanitaire de l'opération peut se passer de maintien en température.");
-    if (boucle) n.chiffresCles([[fmt(r.debitTotal, 2), "m³/h", "débit du circulateur"], [fmt(r.hmtPa / 1000, 1), "kPa", "hauteur manométrique"], [fmt(r.pertes, 0), "W", "pertes thermiques du réseau"], [fmt(r.pointFroid.t, 1), "°C", "point le plus froid"]]);
+    const objet = [];
+    if (avecProd) objet.push(`La présente note détermine les besoins journaliers d'eau chaude sanitaire de l'opération et dimensionne sa production (${pr.type === "instantanee" ? "puissance d'une production sans stockage" : "couple volume de stockage et puissance du générateur"}) selon la NF EN 12831-3.`);
+    if (avecReseau) objet.push(m === "boucle" ? `${avecProd ? "Elle" : "La présente note"} dimensionne le réseau bouclé d'eau chaude sanitaire de l'opération : pertes thermiques, débits de bouclage, diamètres des retours, températures, pertes de charge, circulateur et équilibrage des boucles.`
+      : m === "tracage" ? `${avecProd ? "Elle" : "La présente note"} dimensionne le maintien en température de l'eau chaude sanitaire de l'opération par ruban chauffant : pertes thermiques de l'aller et puissance à compenser.`
+      : `${avecProd ? "Elle" : "La présente note"} vérifie que la distribution d'eau chaude sanitaire de l'opération peut se passer de maintien en température.`);
+    n.para(objet.join(" "));
+    const cp = avecProd ? P.conclusion(prod, pr) : null;
+    if (avecProd && !avecReseau) { if (prod.retenu && prod.retenu.puissance != null) n.chiffresCles([[fmt(prod.retenu.volume), "l", "stockage"], [fmt(prod.retenu.puissance, 1), "kW", "puissance du générateur"], [fmt(prod.besoinJour, 1), "kWh/j", "besoin journalier"]]); }
+    else if (boucle) n.chiffresCles([[fmt(r.debitTotal, 2), "m³/h", "débit du circulateur"], [fmt(r.hmtPa / 1000, 1), "kPa", "hauteur manométrique"], [fmt(r.pertes, 0), "W", "pertes thermiques du réseau"], [fmt(r.pointFroid.t, 1), "°C", "point le plus froid"]]);
     else if (m === "tracage") n.chiffresCles([[fmt(r.pertes, 0), "W", "puissance de ruban"], [fmt(r.tMaintien, 0), "°C", "température maintenue"]]);
 
     n.titre1("Hypothèses et méthode");
     n.titre2("Textes de référence");
-    const textes = [
-      "Arrêté du 23 juin 1978 modifié, art. 36 : 50 °C au moins en tout point d'une distribution dont le volume dépasse 3 litres, hors tubes finaux de 3 litres au plus ; stockage de 400 litres ou plus à 55 °C au moins en sortie ou élévation quotidienne de température.",
-      "NF EN 806-2 (novembre 2005), § 9.2.1 : écart de 5 K au plus entre aller et retour au chauffe-eau.",
+    const textes = [];
+    if (avecProd) textes.push("NF EN 12831-3 (juillet 2017) : besoins en eau chaude sanitaire et dimensionnement de la production, par les courbes cumulées des besoins et de la fourniture ; annexe B informative, appliquée faute d'annexe nationale.");
+    if (avecReseau && m !== "sans") textes.push("NF DTU 60.11 P1-2 (août 2013) : conception et dimensionnement des réseaux bouclés et tracés d'eau chaude sanitaire ; domaine : bâtiments d'habitation et de bureaux (§ 1).");
+    textes.push("Arrêté du 23 juin 1978 modifié, art. 36 : 50 °C au moins en tout point d'une distribution dont le volume dépasse 3 litres, hors tubes finaux de 3 litres au plus ; stockage de 400 litres ou plus à 55 °C au moins en sortie ou élévation quotidienne de température.");
+    if (avecReseau) textes.push("NF EN 806-2 (novembre 2005), § 9.2.1 : écart de 5 K au plus entre aller et retour au chauffe-eau.",
       "NF DTU 60.1 P1-1-1 (décembre 2012, amendement A1 de décembre 2019), § 4.2.2 et § 4.5.2 : acier galvanisé, maintien en température, calorifuge.",
       "NF EN 12828+A1 (mai 2014), annexe C : classes d'isolation des canalisations.",
-      "NF EN ISO 10456 (juin 2008), tableau 3 : conductivité des matériaux des tubes."];
-    if (m !== "sans") textes.unshift("NF DTU 60.11 P1-2 (août 2013) : conception et dimensionnement des réseaux bouclés et tracés d'eau chaude sanitaire ; domaine : bâtiments d'habitation et de bureaux (§ 1).");
-    textes.push("NF DTU 60.11 P1-1 (août 2013), tableaux 4 à 11 : diamètres des tubes.");
-    if (p.existant) textes.push("Arrêté du 3 mai 2007 modifié, art. 22 : canalisations hors volume chauffé, classe 3 au moins en travaux sur l'existant.");
+      "NF EN ISO 10456 (juin 2008), tableau 3 : conductivité des matériaux des tubes.",
+      "NF DTU 60.11 P1-1 (août 2013), tableaux 4 à 11 : diamètres des tubes.");
+    if (avecReseau && p.existant) textes.push("Arrêté du 3 mai 2007 modifié, art. 22 : canalisations hors volume chauffé, classe 3 au moins en travaux sur l'existant.");
     n.puces(textes);
-    if (p.usage === "autre" && m !== "sans") n.encadre("Le bâtiment sort du domaine du NF DTU 60.11 P1-2 (habitation et bureaux, § 1) : la méthode est appliquée par extension.", "Domaine", "info");
-    n.titre2("Données d'entrée");
+    if (avecReseau && p.usage === "autre" && m !== "sans") n.encadre("Le bâtiment sort du domaine du NF DTU 60.11 P1-2 (habitation et bureaux, § 1) : la méthode est appliquée par extension.", "Domaine", "info");
+    if (avecReseau) {
+    n.titre2(avecProd ? "Données d'entrée du réseau" : "Données d'entrée");
     const d = [["Mode de maintien en température", MODES[m], "choix du projet"], ["Température de départ de la production", fmt(p.tDepart, 0) + " °C", "choix du projet"]];
     if (m === "boucle") d.push(["Chute de calcul Δθe,cal", fmt(p.dThetaCal, 1) + " K", "5 K au plus (NF EN 806-2, § 9.2.1)"]);
     if (m === "tracage") d.push(["Température maintenue par le ruban", fmt(p.tMaintien, 0) + " °C", "50 °C au moins (art. 36)"]);
@@ -649,9 +681,12 @@
       ["Perte de charge de la production", fmt(Number(p.pdcGenerateur) || 0, 1) + " kPa", "donnée du fabricant"], ["Organes du circuit", fmt(Number(p.pdcSingulieres) || 0, 1) + " kPa", "donnée du fabricant"]);
     d.push(["Type de bâtiment", { habitation: "Habitation", bureaux: "Bureaux", autre: "Autre" }[p.usage], "programme"]);
     n.tableau(["Donnée", "Valeur", "Origine"], d, { largeurs: [42, 26, 32] });
+    }
     n.titre2("Méthode");
-    n.puces(hypotheses().map(NB.remis));
+    n.puces([...(avecProd ? P.hypotheses(prod, pr) : []), ...(avecReseau ? hypotheses() : [])].map(NB.remis));
 
+    if (avecProd) P.note(n, prod, pr);
+    if (avecReseau) {
     n.titre1("Synoptique", true);
     syn.cadrer();
     n.figureSvg(NB.copieSynoptique($("synoptique")), m === "boucle" ? "Synoptique : aller en trait plein, retour en pointillé ; par tronçon, tube de l'aller (et du retour d'un collecteur), débit et température en fin de tronçon ; à chaque fin de boucle, débit et tube du retour."
@@ -690,23 +725,28 @@
         [x.volume > D.ANTENNE_VMAX + 1e-9 ? "**plus de 3 l**" : "3 l au plus", ...(m === "boucle" ? [x.longueur > D.ANTENNE_LMAX + 1e-9 ? "**plus de 8 m**" : "8 m au plus"] : [])].join(", ")]),
         { droite: [2, 3], largeurs: [24, 24, 14, 14, 24] });
     }
-    const al = [...r.erreurs, ...r.alertes.map(x => `${x.texte} (${x.source}).`)];
+    }
+    const al = [...(avecProd ? [...prod.erreurs.map(t => t + "."), ...prod.alertes.map(x => `${x.texte} (${x.source}).`)] : []),
+      ...(avecReseau ? [...r.erreurs, ...r.alertes.map(x => `${x.texte} (${x.source}).`)] : [])];
     if (al.length) n.encadre(al.join(" "), "Points d'attention", "info");
 
     n.titre1("Conclusion");
+    if (cp) n.encadre(cp, "Production", prod.sim && prod.sim.assure || (pr.type === "instantanee" && !prod.erreurs.length) ? "ok" : "info");
     const sans = !r.alertes.some(x => x.niveau === "haute") && !r.erreurs.length;
-    if (boucle) n.encadre(`circulateur de **${fmt(r.debitTotal, 2)} m³/h** sous **${kPa(r.hmtPa)} kPa** (${fmt(r.hmtmCE, 2)} mCE) ; ${r.boucles.length} boucle${r.boucles.length > 1 ? "s" : ""} équilibrée${r.boucles.length > 1 ? "s" : ""} par des organes d'équilibrage selon le tableau ci-dessus ; pertes thermiques du réseau de ${fmt(r.pertes, 0)} W, à couvrir par la production.` +
+    if (!avecReseau) { /* pas de réseau saisi */ }
+    else if (boucle) n.encadre(`circulateur de **${fmt(r.debitTotal, 2)} m³/h** sous **${kPa(r.hmtPa)} kPa** (${fmt(r.hmtmCE, 2)} mCE) ; ${r.boucles.length} boucle${r.boucles.length > 1 ? "s" : ""} équilibrée${r.boucles.length > 1 ? "s" : ""} par des organes d'équilibrage selon le tableau ci-dessus ; pertes thermiques du réseau de ${fmt(r.pertes, 0)} W, à couvrir par la production.` +
       (sans ? ` Le point le plus froid reste à ${fmt(r.pointFroid.t, 1)} °C, au-dessus de 50 °C.` : " Voir les points d'attention."), "Retenu", sans ? "ok" : "info");
     else if (m === "tracage") n.encadre(`ruban chauffant de **${fmt(r.pertes, 0)} W** au total pour maintenir l'aller à ${fmt(r.tMaintien, 0)} °C.` + (sans ? "" : " Voir les points d'attention."), "Retenu", sans ? "ok" : "info");
-    else n.encadre(sans ? "distribution sans maintien en température admise : 3 litres au plus jusqu'à chaque puisage." : "maintien en température nécessaire : voir les points d'attention.", "Retenu", sans ? "ok" : "info");
+    else if (m === "sans") n.encadre(sans ? "distribution sans maintien en température admise : 3 litres au plus jusqu'à chaque puisage." : "maintien en température nécessaire : voir les points d'attention.", "Retenu", sans ? "ok" : "info");
     return n;
   }
-  $("bNote").addEventListener("click", () => { if (!resultat || !reseau.troncons.length) { message("Rien à mettre dans la note : tracez d'abord le réseau."); return; } noteECS().ouvrir(); });
+  $("bNote").addEventListener("click", () => { if (!resultat || (!reseau.troncons.length && !reseau.production.postes.length)) { message("Rien à mettre dans la note : saisissez les besoins ou tracez le réseau."); return; } noteECS().ouvrir(); });
 
   /* ---------------- charte des outils B27 : pastilles, synthèse, à propos, aides */
   function resumer(al) {
     const r = resultat, nH = al.filter(a => a.niveau === "haute").length, nM = al.filter(a => a.niveau === "moyenne").length;
     const p = [];
+    if (prod) p.push(P.pastille(prod, reseau.production));
     if (r.mode === "boucle") p.push(r.boucles.length ? { etat: "ok", ico: "boucle", texte: `${fmt(r.debitTotal, 2)} m³/h`, titre: "Débit de bouclage" } : { etat: "attente", ico: "boucle", texte: "Débit de bouclage", titre: "Tracez l'aller et marquez les fins de boucle", onglet: "reseau" });
     if (r.mode === "boucle" && r.boucles.length) p.push({ etat: "ok", ico: "pompe", texte: `${fmt(r.hmtPa / 1000, 1)} kPa`, titre: "Hauteur manométrique du circulateur" });
     if (r.mode === "tracage" && r.pertes) p.push({ etat: "ok", ico: "thermometre", texte: `${fmt(r.pertes, 0)} W`, titre: "Puissance de ruban" });
@@ -716,8 +756,11 @@
   function synthese() {
     const r = resultat, p = reseau.parametres, a = reseau.affaire || {};
     const L = [];
-    L.push(`Maintien en température de l'ECS${a.projet ? " : " + a.projet : ""}${a.lieu ? " (" + a.lieu + ")" : ""}`);
-    L.push(`Mode : ${MODES[r.mode]}. Départ ${fmt(p.tDepart, 0)} °C${r.mode === "boucle" ? `, chute de calcul ${fmt(p.dThetaCal, 1)} K` : r.mode === "tracage" ? `, maintien à ${fmt(p.tMaintien, 0)} °C` : ""}. Méthode : NF DTU 60.11 P1-2 (août 2013).`);
+    L.push(`Eau chaude sanitaire${a.projet ? " : " + a.projet : ""}${a.lieu ? " (" + a.lieu + ")" : ""}`);
+    const lp = P.synthese(prod, reseau.production);
+    if (lp.length) { L.push(""); lp.forEach(t => L.push(t)); L.push(""); }
+    if (!reseau.troncons.length) return L.join("\n");
+    L.push(`Maintien en température, mode : ${MODES[r.mode]}. Départ ${fmt(p.tDepart, 0)} °C${r.mode === "boucle" ? `, chute de calcul ${fmt(p.dThetaCal, 1)} K` : r.mode === "tracage" ? `, maintien à ${fmt(p.tMaintien, 0)} °C` : ""}. Méthode : NF DTU 60.11 P1-2 (août 2013).`);
     L.push("");
     if (r.mode === "boucle" && r.boucles.length) {
       L.push(`Circulateur : ${fmt(r.debitTotal, 2)} m³/h sous ${kPa(r.hmtPa)} kPa (${fmt(r.hmtmCE, 2)} mCE).`);
@@ -735,18 +778,21 @@
   const APROPOS = {
     versions: [
       { v: "v25", date: "2026-11-29", titre: "Bouclage sur synoptique selon le NF DTU 60.11 P1-2",
-        texte: "Nouvelle page au format des calculettes B27 : réseau tracé sur un synoptique par niveaux, fins de boucle, calcul tronçon par tronçon selon le NF DTU 60.11 P1-2 (pertes, débits, diamètres des retours, chute maximale, pertes de charge, circulateur et équilibrage), ruban chauffant et distribution sans maintien, contrôles de l'arrêté du 23 juin 1978, de la NF EN 806-2, du NF DTU 60.1 et de l'arrêté du 3 mai 2007, note de calcul à la charte B27. Besoins et production restent dans la v24 en attendant leur reprise sur la NF EN 12831-3." }
+        texte: "Nouvelle page au format des calculettes B27 : réseau tracé sur un synoptique par niveaux, fins de boucle, calcul tronçon par tronçon selon le NF DTU 60.11 P1-2 (pertes, débits, diamètres des retours, chute maximale, pertes de charge, circulateur et équilibrage), ruban chauffant et distribution sans maintien, contrôles de l'arrêté du 23 juin 1978, de la NF EN 806-2, du NF DTU 60.1 et de l'arrêté du 3 mai 2007, note de calcul à la charte B27. Onglet des besoins et de la production selon la NF EN 12831-3 : besoins journaliers par postes de l'annexe B, profil horaire, stockage à charge, mélangé ou production sans stockage, couples volume-puissance, courbes cumulées de la journée, pertes du bouclage retranchées." }
     ],
-    outil: [["Domaine", "réseaux bouclés et tracés d'eau chaude sanitaire des bâtiments d'habitation et de bureaux (NF DTU 60.11 P1-2, § 1) ; ailleurs par extension, signalée"],
-      ["Contrôle du moteur", "node tests/test_dtu6011_p12.js"], ["Cadre normatif", "docs/cadre-normatif.md du projet"]],
-    methode: `<p><b>Pertes thermiques.</b> Coefficient Ul de chaque canalisation calorifugée par la formule (1) du DTU, avec h<sub>e</sub> = 10 W/(m².K) ; un calorifuge donné par sa classe prend le Ul maximal de la classe (NF EN 12828+A1, tableau C.2). Pertes Q = Ul·L·(θe - θa), chute de température Δθ = Q / (1 160 q), q en m³/h (formules 2 à 4).</p>
+    outil: [["Domaine", "production d'eau chaude sanitaire de tout bâtiment (NF EN 12831-3) ; réseaux bouclés et tracés des bâtiments d'habitation et de bureaux (NF DTU 60.11 P1-2, § 1), ailleurs par extension, signalée"],
+      ["Contrôle des moteurs", "node tests/test_en12831_3.js ; node tests/test_dtu6011_p12.js"], ["Cadre normatif", "docs/cadre-normatif.md du projet"]],
+    methode: `<p><b>Besoins.</b> Besoin journalier par postes, avec les valeurs de l'annexe B de la NF EN 12831-3, informative, appliquée faute d'annexe nationale : logements par les formules (B.1) à (B.5), volumes du tableau B.4, énergies du tableau B.3, litres par personne du tableau B.5 ; énergie d'un volume par la formule (19). Courbe des besoins minute par minute à partir du profil horaire des tableaux B.1 ou B.2 (§ 6.4.1).</p>
+      <p><b>Production.</b> Courbe de fourniture selon la figure 14 : capacité du réservoir (formule 4, facteur de charge du tableau B.7), mise en marche à la sonde (formule 10), délai (tableau B.10), puissance nette des pertes du réservoir (formule 6, tableau B.8) et de distribution, celles du bouclage (formules 13 et 14, § 6.4.2.9) ; capacité minimale en stockage mélangé (formule 5). La fourniture doit rester au-dessus des besoins toute la journée (§ 6.4.3.3) ; sans stockage, puissance au débit de conception (formule 18, formule B.6).</p>
+      <p><b>Pertes thermiques.</b> Coefficient Ul de chaque canalisation calorifugée par la formule (1) du DTU, avec h<sub>e</sub> = 10 W/(m².K) ; un calorifuge donné par sa classe prend le Ul maximal de la classe (NF EN 12828+A1, tableau C.2). Pertes Q = Ul·L·(θe - θa), chute de température Δθ = Q / (1 160 q), q en m³/h (formules 2 à 4).</p>
       <p><b>Débits et diamètres.</b> Chaque boucle est calculée sur la moitié de la chute de calcul, son retour partant du diamètre minimal du § 4.2 ; vitesse du retour entre 0,2 et 0,5 m/s, collecteur retour sous 1 m/s ; si la chute au point le plus froid du collecteur retour dépasse la chute de calcul, les boucles en amont sont reprises avec une chute réduite dans ce rapport (§ 5.4.2 à 5.4.8).</p>
       <p><b>Pertes de charge et circulateur.</b> J = 5,65·V<sup>1,896</sup>/D<sup>1,276</sup> en Pa/m (rugosité 0,1 mm, § 5.5), majorée des singularités (environ 10 %, § 5.4.9) ; hauteur manométrique sur le circuit le plus défavorisé, production et organes en plus (§ 5.4.11) ; perte de charge à créer sur la vanne de chaque autre boucle (§ 5.4.10).</p>
       <p><b>Contrôles.</b> Plus de 50 °C en tout point (DTU § 5 ; arrêté du 23 juin 1978, art. 36) ; 5 K au plus entre aller et retour au chauffe-eau (NF EN 806-2, § 9.2.1) ; Ul ≤ 3,3 d + 0,22 (§ 4.2) ; classe 3 en travaux sur l'existant hors volume chauffé (arrêté du 3 mai 2007, art. 22) ; acier galvanisé à 60 °C au plus, sans cuivre en amont ni dans la boucle (NF DTU 60.1 P1-1-1, § 4.2.2) ; antennes de 8 m (§ 4.3) et 3 litres (art. 36) au plus.</p>`,
     sources: [
-      ["Méthode de calcul", "NF DTU 60.11 P1-2 (août 2013), § 4 et § 5, formules (1) à (6), tableau 2"],
+      ["Besoins et production", "NF EN 12831-3 (juillet 2017), § 6 et annexe B ; exemple de calcul du FD CEN/TR 12831-4 (2019) pour le contrôle du moteur"],
+      ["Méthode de calcul du bouclage", "NF DTU 60.11 P1-2 (août 2013), § 4 et § 5, formules (1) à (6), tableau 2"],
       ["Diamètres des tubes", "NF DTU 60.11 P1-1 (août 2013), tableaux 4 à 11"],
-      ["Températures", "Arrêté du 23 juin 1978 modifié, art. 36 ; NF EN 806-2 (novembre 2005), § 9.2.1"],
+      ["Températures", "Arrêté du 23 juin 1978 modifié, art. 36 et annexe 1 ; NF EN 806-2 (novembre 2005), § 9.2.1"],
       ["Matériaux", "NF DTU 60.1 P1-1-1 (décembre 2012, A1 décembre 2019), § 4.2.2 et § 4.5.2"],
       ["Classes d'isolation", "NF EN 12828+A1 (mai 2014), annexe C, tableau C.2"],
       ["Conductivité des tubes", "NF EN ISO 10456 (juin 2008), tableau 3"],
@@ -769,6 +815,22 @@
     diametre: { titre: "Diamètre de l'aller", texte: "<p>Diamètre issu du dimensionnement de la distribution (NF DTU 60.11 P1-1, auquel renvoie le P1-2 au § 5.4.1). Il fixe les pertes et la perte de charge de l'aller : le bouclage ne le recalcule pas. Laissé par défaut, il est signalé dans les alertes.</p><p>Tubes des tableaux 4 à 11 du NF DTU 60.11 P1-1.</p>" },
     dext: { titre: "Diamètre extérieur", texte: "<p>Diamètre extérieur de l'acier galvanisé, à saisir au-delà du DN 15 : la norme qui le donne (NF EN 10255) n'est pas disponible dans la bibliothèque, l'outil ne l'invente pas.</p>" },
     retour: { titre: "Retour de la boucle", texte: "<p>Par défaut, une canalisation de la longueur de l'aller de la boucle, du matériau et du calorifuge de son premier tronçon, dans l'ambiance moyenne de l'aller pondérée par les longueurs. Son diamètre part du minimum du § 4.2 et grossit tant que la vitesse dépasse 0,5 m/s ; sous 0,2 m/s, le débit est porté à 0,2 m/s (§ 5.4.3). Un diamètre imposé est gardé tel quel et contrôlé.</p>" },
+    postes: { titre: "Besoins journaliers", texte: "<p>Un poste par usage du bâtiment, avec les valeurs de l'annexe B de la NF EN 12831-3, informative, appliquée faute d'annexe nationale (§ 6.5.2.4).</p><p><b>Logements</b> : personnes équivalentes et litres par personne selon la surface habitable (formules B.1 à B.5), à 60 °C. <b>Volume par unité</b> : tableau B.4, à 60 °C avec une eau froide à 13,5 °C. <b>Énergie</b> : tableau B.3, par unité ou par m². <b>Litres par personne</b> : tableau B.5, à la température de puisage (formule 20) ; la valeur proposée est le haut de la fourchette.</p><p>Une valeur saisie hors annexe B est signalée comme donnée du projet. Les pertes des canalisations de soutirage ne sont pas comprises (tableaux B.3 et B.4).</p>" },
+    profil: { titre: "Profil horaire", texte: "<p>Part du besoin journalier puisée à chaque heure. Tableau B.1 : profils de l'EN 50440, pour des logements à puisages domestiques ; tableau B.2 : profils par catégorie de bâtiment.</p><p>Pour un usage sans profil normé, un profil saisi reste possible ; il part d'une copie du profil affiché et il est signalé comme donnée du projet. Le profil est ramené à 100 % au calcul (§ 6.4.1).</p>" },
+    stock: { titre: "Température maximale de stockage", texte: "<p>Température de l'eau stockée, θ<sub>w,sto,max</sub> de la formule (4). Stockage de 400 litres ou plus : 55 °C au moins en permanence en sortie, ou élévation quotidienne de température (arrêté du 23 juin 1978, art. 36 et annexe 1).</p>" },
+    froide: { titre: "Eau froide", texte: "<p>Température de l'eau froide à l'entrée : 10 °C par défaut (NF EN 12831-3, tableau B.6), faute de valeur nationale.</p>" },
+    puisage: { titre: "Température de puisage", texte: "<p>Température minimale de l'eau mélangée au robinet, θ<sub>W,draw</sub> : 42 °C par défaut (tableau B.6). Elle fixe la capacité minimale d'un stockage mélangé (formule 5) et les besoins exprimés en litres par personne (formule 20).</p>" },
+    sonde: { titre: "Hauteur de la sonde", texte: "<p>Hauteur relative de la sonde de mise en marche, de 0 en bas à 1 en haut du réservoir. Le générateur démarre quand le contenu descend à Q<sub>sto,max</sub> (1 - h<sub>rel</sub>) (formule 10). Donnée du projet ; 0,5 pour une sonde à mi-hauteur.</p>" },
+    ambianceSto: { titre: "Local de stockage", texte: "<p>Température ambiante autour du réservoir, θ<sub>a</sub> de la formule (6) : les pertes en veille du fabricant sont ramenées à l'écart entre l'eau stockée et ce local.</p>" },
+    delai: { titre: "Délai de réchauffage", texte: "<p>Temps entre la demande et la puissance disponible, par type de générateur (tableau B.10). Pendant ce délai, le réservoir continue de se vider (§ 6.4.2.8). Un délai connu du fabricant peut être saisi.</p>" },
+    position: { titre: "Position du réservoir", texte: "<p>Fixe le facteur de charge f<sub>l</sub> d'un stockage mélangé (tableau B.7) : part du volume réellement chauffée. Un stockage à charge prend 1.</p>" },
+    charge: { titre: "Température de charge", texte: "<p>Température du fluide qui charge le réservoir par son échangeur intérieur. La puissance transmise baisse à mesure que le réservoir s'en approche (formule 14) : elle doit dépasser la température maximale de stockage. Donnée du projet.</p>" },
+    echangeur: { titre: "Puissance de l'échangeur", texte: "<p>Puissance de l'échangeur du réservoir quand il est froid (formule 14). Laissée vide, elle suit celle du générateur.</p>" },
+    veille: { titre: "Pertes en veille", texte: "<p><b>Par défaut</b> : tableau B.8, interpolé entre ses lignes, plus 0,1 kWh/j par conduite au-delà de deux ; aucune valeur au-delà de 2 000 l.</p><p><b>Du fabricant</b> : q<sub>sb,sto</sub> selon la NF EN 12897, ou valeur S des pertes statiques du règlement (UE) 812/2013, convertie par la formule (7).</p>" },
+    distribution: { titre: "Pertes de distribution", texte: "<p>Seuls les tronçons à boucle de circulation comptent (NF EN 12831-3, § 6.4.2.6). Par défaut, ce sont les pertes du réseau bouclé calculées sur le synoptique ; elles sont retranchées de la puissance du générateur (§ 6.4.2.9). Avec un ruban chauffant, c'est le ruban qui les compense.</p>" },
+    instantane: { titre: "Production sans stockage", texte: "<p>Somme des débits de soutirage des points de puisage desservis, en l/s ; le débit de conception en découle par la formule (B.6) et les constantes du tableau B.14, puis la puissance par la formule (18). Les pertes du bouclage s'y ajoutent.</p>" },
+    volume: { titre: "Volume retenu", texte: "<p>Volume du réservoir à contrôler, le plus souvent choisi dans le tableau des couples volume-puissance (cliquer une ligne).</p>" },
+    puissance: { titre: "Puissance du générateur", texte: "<p>Vide : la plus petite puissance qui assure l'alimentation avec le volume retenu, arrondie au dixième de kW. Saisie : puissance du générateur prévu, contrôlée sur la journée (§ 6.4.3.3).</p>" },
     retourCol: { titre: "Retour du collecteur", texte: "<p>Le retour d'un collecteur suit son aller : même longueur par défaut. Son diamètre est le plus petit qui garde la vitesse sous 1 m/s (§ 5.4.6).</p>" }
   };
 
@@ -778,14 +840,18 @@
   CHARTE.initAide(AIDES_PAGE);
   CHARTE.initModales({ apropos: APROPOS, synthese });
   reseau.parametres = Object.assign(vierge().parametres, reseau.parametres);
+  reseau.production = P.normaliser(reseau.production);
+  P.brancher({ pr: () => reseau.production, changement: changementProduction });
+  P.remplir(reseau.production);
   initAffaire();
   parametres();
   syn.normaliser();
   if (!syn.sel) { const s = reseau.noeuds.find(n => n.type === "source"); if (s) syn.sel = { type: "noeud", id: s.id }; }
   recalculer(false);
+  P.afficher(prod, reseau.production, true);
   panneau();
   resultatSelection();
   let cadre = false;
   CHARTE.initOnglets("calculette_ecs_onglet", id => { if (id === "reseau" && !cadre) { cadre = true; requestAnimationFrame(() => syn.cadrer()); } });
-  window.ECS_PAGE = { reseau: () => reseau, resultat: () => resultat, remplacer, exemple, note: () => noteECS() };
+  window.ECS_PAGE = { reseau: () => reseau, resultat: () => resultat, production: () => prod, remplacer, exemple, note: () => noteECS() };
 })();

@@ -85,12 +85,12 @@
    "y": 200.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Besoins journaliers",
    "texte": [
     "tableaux B.3 à B.5, à 42 °C et 10 °C"
    ],
-   "note": "B.3 à B.5 testés, usages à relier"
+   "note": "postes de l'annexe B, vérifiés en page"
   },
   {
    "id": "e2",
@@ -98,12 +98,12 @@
    "y": 200.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Profil horaire",
    "texte": [
     "tableaux B.1 et B.2, sinon saisi"
    ],
-   "note": "B.1 et B.2 testés, saisie à faire"
+   "note": "B.1, B.2 et saisi, vérifiés en page"
   },
   {
    "id": "e4",
@@ -124,12 +124,12 @@
    "y": 320.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Courbe des besoins",
    "texte": [
     "cumulée, pas d'une minute"
    ],
-   "note": "§ 6.4.1, moteur testé"
+   "note": "§ 6.4.1, vérifiée en page"
   },
   {
    "id": "p1",
@@ -137,12 +137,12 @@
    "y": 200.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Type de production",
    "texte": [
     "instantanée, stockage à charge ou mélangé"
    ],
-   "note": "§ 6.4.2.2, moteur testé"
+   "note": "3 types, vérifiés en page"
   },
   {
    "id": "p2",
@@ -150,12 +150,12 @@
    "y": 200.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Courbe de fourniture",
    "texte": [
     "fl, pertes en veille, délai, 55 °C"
    ],
-   "note": "testée sur le FD CEN/TR 12831-4"
+   "note": "courbes cumulées, vérifiées en page"
   },
   {
    "id": "p3",
@@ -163,12 +163,12 @@
    "y": 200.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Volume et puissance",
    "texte": [
     "couples qui couvrent les besoins"
    ],
-   "note": "§ 6.4.3, moteur testé"
+   "note": "couples cliquables, vérifiés en page"
   },
   {
    "id": "p6",
@@ -176,12 +176,12 @@
    "y": 320.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Pertes retranchées",
    "texte": [
     "stockage et bouclage"
    ],
-   "note": "§ 6.4.2.9, moteur testé"
+   "note": "pertes du bouclage reprises, vérifié"
   },
   {
    "id": "m0",
@@ -371,12 +371,12 @@
    "y": 840.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Note de calcul",
    "texte": [
     "charte B27, textes cités"
    ],
-   "note": "bouclage fait, production à venir"
+   "note": "bouclage et production, vérifiée"
   },
   {
    "id": "d1",

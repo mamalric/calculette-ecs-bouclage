@@ -12105,7 +12105,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -12161,7 +12161,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -12265,7 +12265,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -12399,7 +12399,7 @@ C-5A4A52
 100
 AcDbText
  10
-395.676820083682
+380.093640167364
  20
 -255.69867154811718
  30
@@ -12407,7 +12407,7 @@ AcDbText
  40
 7.92
   1
-B.3 à B.5 testés, usages à relier
+postes de l'annexe B, vérifiés en page
   7
 CARTE_ITALIQUE
  72
@@ -12437,7 +12437,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -12493,7 +12493,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -12597,7 +12597,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -12731,7 +12731,7 @@ C-5A4A52
 100
 AcDbText
  10
-678.9464435146443
+673.2218410041842
  20
 -255.69867154811718
  30
@@ -12739,7 +12739,7 @@ AcDbText
  40
 7.92
   1
-B.1 et B.2 testés, saisie à faire
+B.1, B.2 et saisi, vérifiés en page
   7
 CARTE_ITALIQUE
  72
@@ -13101,7 +13101,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -13157,7 +13157,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -13261,7 +13261,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -13395,7 +13395,7 @@ C-5A4A52
 100
 AcDbText
  10
-700.939079497908
+692.9859414225941
  20
 -375.6986715481172
  30
@@ -13403,7 +13403,7 @@ AcDbText
  40
 7.92
   1
-§ 6.4.1, moteur testé
+§ 6.4.1, vérifiée en page
   7
 CARTE_ITALIQUE
  72
@@ -13433,7 +13433,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -13489,7 +13489,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -13593,7 +13593,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -13763,7 +13763,7 @@ C-5A4A52
 100
 AcDbText
  10
-1026.6587447698744
+1021.9835146443514
  20
 -262.8861715481172
  30
@@ -13771,7 +13771,7 @@ AcDbText
  40
 7.92
   1
-§ 6.4.2.2, moteur testé
+3 types, vérifiés en page
   7
 CARTE_ITALIQUE
  72
@@ -13801,7 +13801,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -13857,7 +13857,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -13961,7 +13961,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -14095,7 +14095,7 @@ C-5A4A52
 100
 AcDbText
  10
-1279.9273640167364
+1273.3522175732219
  20
 -255.69867154811718
  30
@@ -14103,7 +14103,7 @@ AcDbText
  40
 7.92
   1
-testée sur le FD CEN/TR 12831-4
+courbes cumulées, vérifiées en page
   7
 CARTE_ITALIQUE
  72
@@ -14133,7 +14133,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -14189,7 +14189,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -14293,7 +14293,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -14427,7 +14427,7 @@ C-5A4A52
 100
 AcDbText
  10
-1590.9390794979079
+1555.2880334728034
  20
 -255.69867154811718
  30
@@ -14435,7 +14435,7 @@ AcDbText
  40
 7.92
   1
-§ 6.4.3, moteur testé
+couples cliquables, vérifiés en page
   7
 CARTE_ITALIQUE
  72
@@ -14465,7 +14465,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -14521,7 +14521,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -14625,7 +14625,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -14759,7 +14759,7 @@ C-5A4A52
 100
 AcDbText
  10
-1306.6587447698744
+1276.3208368200837
  20
 -375.6986715481172
  30
@@ -14767,7 +14767,7 @@ AcDbText
  40
 7.92
   1
-§ 6.4.2.9, moteur testé
+pertes du bouclage reprises, vérifié
   7
 CARTE_ITALIQUE
  72
@@ -22497,7 +22497,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -22553,7 +22553,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -22657,7 +22657,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -22791,7 +22791,7 @@ C-5A4A52
 100
 AcDbText
  10
-1561.034728033473
+1563.6388284518828
  20
 -895.6986715481172
  30
@@ -22799,7 +22799,7 @@ AcDbText
  40
 7.92
   1
-bouclage fait, production à venir
+bouclage et production, vérifiée
   7
 CARTE_ITALIQUE
  72
