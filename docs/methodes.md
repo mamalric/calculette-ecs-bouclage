@@ -1,5 +1,7 @@
 # Méthodes de calcul et sources
 
+Ce document décrit la v24, fondée sur des guides professionnels. Depuis le 2026-11-29, la calculette est reprise sur les textes de la bibliothèque de normes : l'inventaire de ces textes, l'audit de la v24 et les décisions de la refonte sont dans `docs/cadre-normatif.md`, qui prime sur le présent document en cas d'écart.
+
 Ce document trace l'origine de chaque valeur et de chaque formule utilisée par la calculette. Règle du projet : aucune valeur sans source identifiée. Les niveaux de confiance indiqués sont : haute (document institutionnel consulté directement), moyenne (valeur de seconde main concordante entre plusieurs sources), faible (source unique ou non institutionnelle, à faire valider).
 
 ## Sources principales

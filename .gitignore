@@ -27,3 +27,6 @@ desktop.ini
 .env.*
 *.local
 .claude/settings.local.json
+
+# Fichiers de travail
+*.bak

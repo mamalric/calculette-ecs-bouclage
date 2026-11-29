@@ -1,0 +1,602 @@
+{
+ "format": "carte-projet 1",
+ "titre": "Calculette ECS et Bouclage : le parcours de l'utilisateur",
+ "sous_titre": [
+  "Version 1, validée le 2026-11-29",
+  "Refonte sur les textes de la bibliothèque : NF EN 12831-3, NF DTU 60.11 P1-2, arrêté du 23 juin 1978."
+ ],
+ "titre_pos": [
+  40.0,
+  25.0
+ ],
+ "legende": {
+  "x": 1080.0,
+  "y": 20.0,
+  "l": 700.0,
+  "h": 100.0
+ },
+ "zones": [
+  {
+   "id": "z1",
+   "titre": "Besoins d'ECS : NF EN 12831-3, annexe B",
+   "x": 40.0,
+   "y": 140.0,
+   "l": 850.0,
+   "h": 280.0
+  },
+  {
+   "id": "z2",
+   "titre": "Production et stockage : NF EN 12831-3",
+   "x": 930.0,
+   "y": 140.0,
+   "l": 850.0,
+   "h": 280.0
+  },
+  {
+   "id": "z3",
+   "titre": "Maintien en température : NF DTU 60.11 P1-2, arrêté du 23 juin 1978",
+   "x": 40.0,
+   "y": 460.0,
+   "l": 1740.0,
+   "h": 280.0
+  },
+  {
+   "id": "z4",
+   "titre": "Ce que l'outil rend",
+   "x": 40.0,
+   "y": 780.0,
+   "l": 1740.0,
+   "h": 160.0
+  },
+  {
+   "id": "zp",
+   "titre": "Mis de côté pour l'instant",
+   "x": 40.0,
+   "y": 980.0,
+   "l": 850.0,
+   "h": 180.0
+  },
+  {
+   "id": "zq",
+   "titre": "Décisions du 2026-11-29",
+   "x": 930.0,
+   "y": 980.0,
+   "l": 850.0,
+   "h": 180.0
+  }
+ ],
+ "tuiles": [
+  {
+   "id": "e0",
+   "x": 80.0,
+   "y": 200.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "hors_app",
+   "titre": "Programme du projet",
+   "texte": [
+    "usage, effectifs, lits, repas, surfaces"
+   ],
+   "note": ""
+  },
+  {
+   "id": "e1",
+   "x": 360.0,
+   "y": 200.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Besoins journaliers",
+   "texte": [
+    "tableaux B.3 à B.5, à 42 °C et 10 °C"
+   ],
+   "note": "B.3 à B.5 testés, usages à relier"
+  },
+  {
+   "id": "e2",
+   "x": 640.0,
+   "y": 200.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Profil horaire",
+   "texte": [
+    "tableaux B.1 et B.2, sinon saisi"
+   ],
+   "note": "B.1 et B.2 testés, saisie à faire"
+  },
+  {
+   "id": "e4",
+   "x": 360.0,
+   "y": 320.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Guides COSTIC en option",
+   "texte": [
+    "signalés non normatifs"
+   ],
+   "note": "valeurs de la v24"
+  },
+  {
+   "id": "e3",
+   "x": 640.0,
+   "y": 320.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Courbe des besoins",
+   "texte": [
+    "cumulée, pas d'une minute"
+   ],
+   "note": "§ 6.4.1, moteur testé"
+  },
+  {
+   "id": "p1",
+   "x": 970.0,
+   "y": 200.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Type de production",
+   "texte": [
+    "instantanée, stockage à charge ou mélangé"
+   ],
+   "note": "§ 6.4.2.2, moteur testé"
+  },
+  {
+   "id": "p2",
+   "x": 1250.0,
+   "y": 200.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Courbe de fourniture",
+   "texte": [
+    "fl, pertes en veille, délai, 55 °C"
+   ],
+   "note": "testée sur le FD CEN/TR 12831-4"
+  },
+  {
+   "id": "p3",
+   "x": 1530.0,
+   "y": 200.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Volume et puissance",
+   "texte": [
+    "couples qui couvrent les besoins"
+   ],
+   "note": "§ 6.4.3, moteur testé"
+  },
+  {
+   "id": "p6",
+   "x": 1250.0,
+   "y": 320.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Pertes retranchées",
+   "texte": [
+    "stockage et bouclage"
+   ],
+   "note": "§ 6.4.2.9, moteur testé"
+  },
+  {
+   "id": "m0",
+   "x": 80.0,
+   "y": 520.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Mode de maintien",
+   "texte": [
+    "bouclé, ruban chauffant ou sans"
+   ],
+   "note": "v24, calcul à reprendre"
+  },
+  {
+   "id": "m1",
+   "x": 360.0,
+   "y": 520.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Estimation rapide",
+   "texte": [
+    "avant-projet, guide COSTIC"
+   ],
+   "note": "signalée hors norme"
+  },
+  {
+   "id": "m2",
+   "x": 640.0,
+   "y": 520.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "a_faire",
+   "titre": "Synoptique du réseau",
+   "texte": [
+    "boucles, collecteurs, isolant"
+   ],
+   "note": "comme Eau froide"
+  },
+  {
+   "id": "m3",
+   "x": 970.0,
+   "y": 520.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Pertes thermiques",
+   "texte": [
+    "Ul formule (1), tronçon par tronçon"
+   ],
+   "note": "§ 5.3, moteur testé"
+  },
+  {
+   "id": "m4",
+   "x": 1250.0,
+   "y": 520.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Débits et diamètres",
+   "texte": [
+    "boucles à Δθ/2, retours 0,2 à 0,5 m/s"
+   ],
+   "note": "§ 5.4.2 à 5.4.8, testés"
+  },
+  {
+   "id": "m5",
+   "x": 1530.0,
+   "y": 520.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Pertes de charge et pompe",
+   "texte": [
+    "formule du § 5.5, défavorisé"
+   ],
+   "note": "§ 5.4.9 à 5.4.11, testés"
+  },
+  {
+   "id": "m7",
+   "x": 80.0,
+   "y": 640.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Sans maintien",
+   "texte": [
+    "volume de l'antenne : 3 L, 8 m"
+   ],
+   "note": "art. 36, DTU § 4.3, testé"
+  },
+  {
+   "id": "m6",
+   "x": 640.0,
+   "y": 640.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "hors_app",
+   "titre": "Plans du projet",
+   "texte": [
+    "tracé, longueurs, ambiances"
+   ],
+   "note": ""
+  },
+  {
+   "id": "m8",
+   "x": 970.0,
+   "y": 640.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Contrôles",
+   "texte": [
+    "50 °C partout, 5 K, Ul plafond"
+   ],
+   "note": "moteur testé, textes cités"
+  },
+  {
+   "id": "s0",
+   "x": 80.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "hors_app",
+   "titre": "Hub B27",
+   "texte": [
+    "tuile existante"
+   ],
+   "note": "republiée après validation"
+  },
+  {
+   "id": "s2",
+   "x": 360.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Scénarios et projet",
+   "texte": [
+    "comparaison, fichier JSON"
+   ],
+   "note": "v24"
+  },
+  {
+   "id": "s3",
+   "x": 640.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "en_cours",
+   "titre": "Schéma de principe",
+   "texte": [
+    "production et réseau"
+   ],
+   "note": "v24, à recaler"
+  },
+  {
+   "id": "s4",
+   "x": 920.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "a_faire",
+   "titre": "Rappels réglementaires",
+   "texte": [
+    "puisage, légionelles, CH 27"
+   ],
+   "note": "selon l'usage"
+  },
+  {
+   "id": "s5",
+   "x": 1200.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Vérification d'existant",
+   "texte": [
+    "volume, puissance, débit"
+   ],
+   "note": "v24"
+  },
+  {
+   "id": "s1",
+   "x": 1530.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "a_faire",
+   "titre": "Note de calcul",
+   "texte": [
+    "charte B27, textes cités"
+   ],
+   "note": "comme Eau froide"
+  },
+  {
+   "id": "d1",
+   "x": 80.0,
+   "y": 1040.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "de_cote",
+   "titre": "Pertes annuelles",
+   "texte": [
+    "NF EN 15316-3"
+   ],
+   "note": "piste de la fiche"
+  },
+  {
+   "id": "d2",
+   "x": 360.0,
+   "y": 1040.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "de_cote",
+   "titre": "Pilotage par une IA",
+   "texte": [
+    "convention d'Eau froide"
+   ],
+   "note": "après sa validation"
+  },
+  {
+   "id": "d3",
+   "x": 640.0,
+   "y": 1040.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "de_cote",
+   "titre": "Tracés sans couleur",
+   "texte": [
+    "tirets par circuit"
+   ],
+   "note": "piste de la v23"
+  }
+ ],
+ "textes": [
+  {
+   "id": "q1",
+   "x": 955.0,
+   "y": 1025.0,
+   "l": 800.0,
+   "h": 125.0,
+   "lignes": [
+    "1. Seuls les textes de la bibliothèque font foi : docs/cadre-normatif.md.",
+    "2. Besoins : annexe B de la NF EN 12831-3, guides COSTIC en option signalés.",
+    "3. Production : courbes cumulées de la NF EN 12831-3, pour tous les usages.",
+    "4. Bouclage : estimation COSTIC en avant-projet, puis synoptique calculé au DTU.",
+    "5. Moteur dans src/ avec tests, charte et note B27 comme Eau froide.",
+    "6. Profil horaire sans profil normé : saisi, profil COSTIC en option signalé.",
+    "7. Acier galvanisé proposé, avec les contrôles du NF DTU 60.1 P1-1-1 (§ 4.2.2).",
+    "8. Hors habitation et bureaux : DTU appliqué par extension, signalé comme tel."
+   ],
+   "italique": false
+  }
+ ],
+ "liens": [
+  {
+   "de": "e0",
+   "vers": "e1",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e1",
+   "vers": "e2",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e2",
+   "vers": "e3",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e4",
+   "vers": "e1",
+   "libelle": "",
+   "pointille": true,
+   "points": []
+  },
+  {
+   "de": "p1",
+   "vers": "p2",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "p2",
+   "vers": "p3",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "p6",
+   "vers": "p2",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "e3",
+   "vers": "p3",
+   "libelle": "comparées minute par minute",
+   "pointille": false,
+   "points": [
+    [
+     900.0,
+     360.0
+    ],
+    [
+     900.0,
+     440.0
+    ],
+    [
+     1640.0,
+     440.0
+    ]
+   ]
+  },
+  {
+   "de": "m0",
+   "vers": "m1",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "m1",
+   "vers": "m2",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "m2",
+   "vers": "m3",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "m3",
+   "vers": "m4",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "m4",
+   "vers": "m5",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "m0",
+   "vers": "m7",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "m6",
+   "vers": "m2",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "m3",
+   "vers": "m8",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "m4",
+   "vers": "p6",
+   "libelle": "pertes du bouclage",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "p3",
+   "vers": "s1",
+   "libelle": "",
+   "pointille": false,
+   "points": [
+    [
+     1765.0,
+     240.0
+    ],
+    [
+     1765.0,
+     800.0
+    ],
+    [
+     1700.0,
+     800.0
+    ]
+   ]
+  },
+  {
+   "de": "m5",
+   "vers": "s1",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  }
+ ]
+}
