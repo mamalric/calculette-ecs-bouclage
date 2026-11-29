@@ -118,6 +118,18 @@ test("stockage mélangé : plus exigeant qu'un stockage à charge de même volum
   proche(E.capaciteMin(1000, 42, 10, 0.96, 0.5), 1000 * 4.2 * 0.75 * 32 * 0.96 / 3600, 1e-9);   // formule (5)
 });
 
+test("stockage mélangé : la puissance minimale est la première qui convient, et toute puissance au-dessus convient", () => {
+  // 48,3 kWh/j de logements collectifs, 500 l mélangé, 929 W de pertes du bouclage : cas où une
+  // dichotomie seule s'arrêtait vers 12,8 kW alors que 6,5 kW suffisaient déjà.
+  const besoins = E.courbeBesoins(48.3334, "logementCollectif");
+  const p = { besoins, type: "melange", volume: 500, tStockMax: 60, tFroide: 10, tPuisage: 42, fl: 0.96, hRel: 0.5,
+    tCharge: 70, qsb: 2.46, tAmbiante: 20, pertesDistribution: 0.929, delai: 6 };
+  const phi = E.puissanceMinimale(p);
+  assert.ok(phi < 7, `minimale ${phi}`);
+  for (let x = phi; x <= 40; x += 0.1) assert.ok(E.simuler(Object.assign({}, p, { puissance: x, puissanceEchangeur: x, jours: 2 })).assure, `échec à ${x.toFixed(1)} kW`);
+  assert.ok(!E.simuler(Object.assign({}, p, { puissance: phi - 0.1, puissanceEchangeur: phi - 0.1, jours: 2 })).assure);
+});
+
 test("valeurs initiales B.3.5", () => {
   const besoins = E.courbeBesoins(24, Array(24).fill(1));    // besoin uniforme : 1 kW, aucun stockage
   const v = E.valeursInitiales(besoins);

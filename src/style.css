@@ -441,3 +441,7 @@ table.postes tfoot td{font-weight:700;background:var(--papier-2)}
 .bulle-graphe{position:absolute;pointer-events:none;z-index:2;background:var(--papier);border:1px solid var(--ligne);border-radius:var(--rayon-s);box-shadow:var(--ombre);padding:6px 10px;font-size:12px;line-height:1.5;white-space:nowrap;color:var(--encre)}
 details.horaire{margin-top:10px}
 details.horaire summary{cursor:pointer;font-size:12.5px;color:var(--encre-2)}
+/* ---- Scénarios, schéma de principe */
+.segments.scenarios{display:flex;flex-wrap:wrap;align-self:stretch}
+.schema svg{display:block;width:100%;height:auto;max-width:720px;margin:0 auto}
+#blocChoix[hidden],#fldVolume[hidden]{display:none}

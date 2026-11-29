@@ -25,7 +25,7 @@
       generateur: "chaudiereSol", delai: 6, position: "vertical", tCharge: 70, puissanceEchangeur: "",
       qsbMode: "defaut", conduites: 2, qsb: "", sWatts: "",
       distMode: "bouclage", distW: "", sommeDebits: 1, typeDebit: "logement",
-      volume: 500, puissance: "" };
+      volume: 500, puissance: "", existant: false };
   }
   const normaliser = pr => Object.assign(defaut(), pr || {});
 
@@ -131,6 +131,12 @@
       if (!(vd > 0)) { res.erreurs.push("Somme des débits de soutirage trop faible : le débit de conception de la formule (B.6) n'est pas positif"); return res; }
       res.puissanceEff = E.puissanceDirecte(vd, tP, tF);
       res.puissanceN = res.puissanceEff + kwDis;
+      if (pr.existant) {
+        const pe = num(pr.puissance, 0) > 0 ? num(pr.puissance) : null;
+        res.existant = { puissance: pe };
+        if (pe == null) res.erreurs.push("Installation existante : saisir sa puissance");
+        else if (pe + 1e-9 < res.puissanceN) res.alertes.unshift({ niveau: "haute", texte: `Installation existante insuffisante : ${f1(pe)} kW pour ${fmt(res.puissanceN, 1)} kW nécessaires au débit de conception`, source: "NF EN 12831-3, § 6.4.3.5" });
+      }
       return res;
     }
 
@@ -165,6 +171,7 @@
       pertesStockageJour: E.pertesStockageMinute(qsb, tS, base.tAmbiante) * 1440, plancher: E.puissancePlancher(p) };
     res.minimale = E.puissanceMinimale(p);
     const saisie = num(pr.puissance, 0) > 0 ? num(pr.puissance) : null;
+    if (pr.existant && saisie == null) res.erreurs.push("Installation existante : saisir la puissance de sa production");
     ret.puissanceSaisie = saisie != null;
     ret.puissance = saisie != null ? saisie : (res.minimale != null ? Math.ceil(res.minimale * 10 - 1e-9) / 10 : null);
     if (V >= 400 && tS < 55) res.alertes.push({ niveau: "moyenne", texte: `Stockage de ${fmt(V)} l sous 55 °C : l'eau stockée doit être portée chaque jour à une température suffisante pendant la durée de l'annexe 1`, source: "arrêté du 23 juin 1978 modifié, art. 36" });
@@ -173,8 +180,9 @@
       return res;
     }
     res.sim = E.simuler(Object.assign({}, p, { puissance: ret.puissance, jours: 2, puissanceEchangeur: phiEch != null ? phiEch : ret.puissance }));
+    if (pr.existant) res.existant = { volume: V, puissance: ret.puissance, assure: res.sim.assure };
     if (!res.sim.assure) res.alertes.unshift({ niveau: "haute",
-      texte: `Alimentation non assurée avec ${fmt(V)} l et ${f1(ret.puissance)} kW : il manque ${fmt(-res.sim.margeMin, 2)} kWh vers ${heure(res.sim.minuteMarge % 1440)}` + (res.minimale != null ? ` ; ${fmt(res.minimale, 1)} kW au moins pour ce volume` : ""),
+      texte: `${pr.existant ? "Installation existante insuffisante : alimentation" : "Alimentation"} non assurée avec ${fmt(V)} l et ${f1(ret.puissance)} kW : il manque ${fmt(-res.sim.margeMin, 2)} kWh vers ${heure(res.sim.minuteMarge % 1440)}` + (res.minimale != null ? ` ; ${fmt(res.minimale, 1)} kW au moins pour ce volume` : ""),
       source: "NF EN 12831-3, § 6.4.3.3" });
     return res;
   }
@@ -297,7 +305,7 @@
 
     document.querySelectorAll("[data-pr]").forEach(el => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => {
       const pr = ctx.pr();
-      pr[el.dataset.pr] = el.type === "number" ? (el.value === "" ? "" : Number(el.value)) : el.value;
+      pr[el.dataset.pr] = el.type === "checkbox" ? el.checked : el.type === "number" ? (el.value === "" ? "" : Number(el.value)) : el.value;
       visibilite(pr);
       ctx.changement(false);
     }));
@@ -315,14 +323,18 @@
   }
 
   function remplir(pr) {
-    document.querySelectorAll("[data-pr]").forEach(el => { const v = pr[el.dataset.pr]; el.value = v == null ? "" : v; });
+    document.querySelectorAll("[data-pr]").forEach(el => { const v = pr[el.dataset.pr]; if (el.type === "checkbox") el.checked = !!v; else el.value = v == null ? "" : v; });
     $("prProfil").value = pr.profil;
     document.querySelectorAll("#prType [data-type]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.type === pr.type)));
     visibilite(pr);
   }
   function visibilite(pr) {
     const sto = pr.type !== "instantanee";
-    for (const id of ["fldStock", "blocStockage", "sepVeille", "blocVeille", "blocChoix", "blocCouples", "blocCourbes"]) $(id).hidden = !sto;
+    for (const id of ["fldStock", "blocStockage", "sepVeille", "blocVeille", "blocCouples", "blocCourbes"]) $(id).hidden = !sto;
+    $("blocChoix").hidden = !sto && !pr.existant; $("fldVolume").hidden = !sto;
+    $("libVolume").firstChild.nodeValue = pr.existant ? "Volume du stockage existant" : "Volume de stockage retenu";
+    $("libPuissance").firstChild.nodeValue = pr.existant ? "Puissance de la production existante" : "Puissance du générateur";
+    $("prPuissance").placeholder = pr.existant ? "à saisir" : "minimale";
     $("blocMelange").hidden = pr.type !== "melange";
     $("blocInstant").hidden = sto;
     $("fldDelai").hidden = pr.generateur !== "saisi";
@@ -388,10 +400,10 @@
     $("prChiffres").innerHTML = ch;
     const al = [...res.erreurs.map(t => ({ niveau: "haute", texte: t })), ...res.alertes];
     let li = "";
-    if (res.sim && res.sim.assure) li += `<li class="ok">Alimentation assurée : la fourniture reste au-dessus des besoins${res.sim.qMin > 0 ? " augmentés de la capacité minimale" : ""}, avec une réserve minimale de ${fmt(res.sim.margeMin, 2)} kWh vers ${heure(res.sim.minuteMarge % 1440)} (§ 6.4.3.3).</li>`;
+    if (res.sim && res.sim.assure) li += `<li class="ok">${pr.existant ? "Installation existante suffisante. " : ""}Alimentation assurée : la fourniture reste au-dessus des besoins${res.sim.qMin > 0 ? " augmentés de la capacité minimale" : ""}, avec une réserve minimale de ${fmt(res.sim.margeMin, 2)} kWh vers ${heure(res.sim.minuteMarge % 1440)} (§ 6.4.3.3).</li>`;
     li += al.map(a => `<li class="${a.niveau}">${esc(a.texte)}${a.source ? ` <i>(${esc(a.source)})</i>` : ""}</li>`).join("");
     if (!pr.postes.length) li = `<li class="moyenne">Ajoutez les postes de besoin du bâtiment pour dimensionner la production.</li>`;
-    else if (pr.type === "instantanee" && res.puissanceN != null && !al.length) li = `<li class="ok">Puissance au débit de conception, sans stockage (§ 6.4.3.5).</li>`;
+    else if (pr.type === "instantanee" && res.puissanceN != null && !al.length) li = `<li class="ok">${pr.existant ? `Installation existante suffisante : ${f1(num(pr.puissance))} kW pour ${fmt(res.puissanceN, 1)} kW nécessaires.` : "Puissance au débit de conception, sans stockage (§ 6.4.3.5)."}</li>`;
     $("prAlertes").innerHTML = li;
 
     // Courbes
@@ -487,7 +499,8 @@
     n.figureSvg(svgProfil(res.profilX, COUL_NOTE, false), "Profil horaire de puisage, en % du besoin journalier.");
     n.titre2("Données de la production");
     n.tableau(["Donnée", "Valeur", "Origine"], lignesDonnees(res, pr), { largeurs: [38, 24, 38] });
-    n.titre2("Dimensionnement");
+    n.titre2(pr.existant ? "Vérification de l'installation existante" : "Dimensionnement");
+    if (pr.existant) n.para("La production existante est contrôlée par la même méthode : " + (pr.type === "instantanee" ? "sa puissance est comparée à la puissance nécessaire au débit de conception." : "son volume et sa puissance sont simulés sur la journée, et la fourniture doit rester au-dessus des besoins (§ 6.4.3.3) ; les couples volume-puissance donnent la puissance nécessaire pour d'autres volumes."));
     if (pr.type === "instantanee") {
       if (res.puissanceN != null) {
         n.chiffresCles([[fmt(res.debit, 2), "l/s", "débit de conception"], [fmt(res.puissanceEff, 1), "kW", "puissance efficace"], [fmt(res.puissanceN, 1), "kW", "puissance du générateur"]]);
@@ -504,6 +517,11 @@
 
   function conclusion(res, pr) {
     if (!pr.postes.length) return null;
+    if (pr.existant && res.existant) {
+      if (pr.type === "instantanee") return res.puissanceN != null && res.existant.puissance != null ? `installation existante sans stockage de ${f1(res.existant.puissance)} kW pour **${fmt(res.puissanceN, 1)} kW** nécessaires au débit de conception : ` + (res.existant.puissance + 1e-9 >= res.puissanceN ? "**suffisante**." : "**insuffisante**.") : null;
+      if (res.existant.puissance == null) return null;
+      return `installation existante (${TYPES[pr.type]} de ${fmt(res.existant.volume)} l, ${f1(res.existant.puissance)} kW) ` + (res.existant.assure ? "**suffisante** : alimentation assurée sur la journée." : `**insuffisante** : alimentation non assurée` + (res.minimale != null ? `, ${fmt(res.minimale, 1)} kW au moins avec ce volume.` : "."));
+    }
     if (pr.type === "instantanee") return res.puissanceN != null ? `production sans stockage de **${fmt(res.puissanceN, 1)} kW** au débit de conception de ${fmt(res.debit, 2)} l/s.` : null;
     if (!res.retenu || res.retenu.puissance == null) return null;
     return `${TYPES[pr.type]} de **${fmt(res.retenu.volume)} l** et générateur de **${f1(res.retenu.puissance)} kW** pour ${fmt(res.besoinJour, 1)} kWh/j de besoins` + (res.dist.w ? ` et ${fmt(res.dist.w, 0)} W de pertes de distribution` : "") + (res.sim && res.sim.assure ? ", alimentation assurée sur la journée." : " : alimentation non assurée, voir les points d'attention.");
@@ -523,6 +541,7 @@
     const ko = res.erreurs.length || res.alertes.some(a => a.niveau === "haute");
     if (pr.type === "instantanee") return res.puissanceN != null ? { etat: ko ? "ko" : "ok", ico: "thermometre", texte: `${f1(res.puissanceN)} kW sans stockage`, titre: "Production sans stockage", onglet: "production" } : { etat: "ko", ico: "thermometre", texte: "Production", titre: "Données de la production à compléter", onglet: "production" };
     if (!res.retenu || res.retenu.puissance == null) return { etat: "ko", ico: "thermometre", texte: "Production", titre: "Données de la production à compléter", onglet: "production" };
+    if (pr.existant) return { etat: ko ? "ko" : "ok", ico: "thermometre", texte: `Existant ${res.sim && res.sim.assure ? "suffisant" : "insuffisant"}`, titre: `Installation existante : ${fmt(res.retenu.volume)} l, ${f1(res.retenu.puissance)} kW`, onglet: "production" };
     return { etat: ko ? "ko" : "ok", ico: "thermometre", texte: `${fmt(res.retenu.volume)} l, ${f1(res.retenu.puissance)} kW`, titre: "Stockage et puissance du générateur (NF EN 12831-3)", onglet: "production" };
   }
 

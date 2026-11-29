@@ -324,7 +324,7 @@
    "texte": [
     "comparaison, fichier JSON"
    ],
-   "note": "v24"
+   "note": "plusieurs scénarios comparés, vérifié"
   },
   {
    "id": "s3",
@@ -332,12 +332,12 @@
    "y": 840.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Schéma de principe",
    "texte": [
     "production et réseau"
    ],
-   "note": "v24, à recaler"
+   "note": "production et maintien, vérifié"
   },
   {
    "id": "s4",
@@ -345,12 +345,12 @@
    "y": 840.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "a_faire",
+   "etat": "fait",
    "titre": "Rappels réglementaires",
    "texte": [
     "puisage, légionelles, CH 27"
    ],
-   "note": "selon l'usage"
+   "note": "selon le bâtiment, vérifiés"
   },
   {
    "id": "s5",
@@ -363,7 +363,7 @@
    "texte": [
     "volume, puissance, débit"
    ],
-   "note": "v24"
+   "note": "production et circulateur, vérifiée"
   },
   {
    "id": "s1",

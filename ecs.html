@@ -7,7 +7,7 @@
 <meta name="description" content="Eau chaude sanitaire : besoins et production selon la NF EN 12831-3, réseau bouclé selon le NF DTU 60.11 P1-2 : débits de bouclage, diamètres des retours, températures, pertes thermiques et hauteur manométrique du circulateur, saisis sur un synoptique.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237da32f'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z'/%3E%3Cpath d='M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97'/%3E%3C/g%3E%3C/svg%3E">
 <meta name="theme-color" content="#7da32f">
-<link rel="stylesheet" href="src/style.css?v=8">
+<link rel="stylesheet" href="src/style.css?v=12">
 <script>try{var t=localStorage.getItem('calculette_ecs_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
 </head>
 <body>
@@ -67,6 +67,13 @@
     <div class="grille">
       <div>
         <div class="panel">
+          <h2 data-ico="couches"><span data-aide="scenarios">Scénarios</span><span class="droite"><button type="button" class="btn sec petit" id="bDupliquer" data-ico="copier" title="Copier le scénario affiché dans un nouveau scénario">Dupliquer</button><button type="button" class="btn sec petit" id="bSupprimerSc" data-ico="corbeille" title="Supprimer le scénario affiché">Supprimer</button></span></h2>
+          <div class="body">
+            <div class="segments scenarios" role="group" aria-label="Scénario affiché" id="listeScenarios"></div>
+            <div class="fld" style="margin-top:12px"><label for="nomScenario">Nom du scénario</label><input id="nomScenario" type="text" maxlength="60"></div>
+          </div>
+        </div>
+        <div class="panel">
           <h2 data-ico="dossier">Projet<span class="droite"><button type="button" class="btn sec petit" id="bExemple" data-ico="ampoule" title="Charger un petit collectif d'exemple">Exemple</button><button type="button" class="btn sec petit" id="bNouveau" data-ico="nouveau">Nouveau</button></span></h2>
           <div class="body" id="formAffaire"></div>
         </div>
@@ -86,7 +93,8 @@
               <div class="fld"><label for="pMode" data-aide="mode">Maintien en température</label>
                 <select id="pMode"><option value="boucle">Réseau bouclé</option><option value="tracage">Ruban chauffant</option><option value="sans">Sans maintien</option></select></div>
               <div class="fld"><label for="pUsage" data-aide="usage">Bâtiment</label>
-                <select id="pUsage"><option value="habitation">Habitation</option><option value="bureaux">Bureaux</option><option value="autre">Autre (hors domaine du DTU)</option></select></div>
+                <select id="pUsage"><option value="habitation">Habitation</option><option value="bureaux">Bureaux</option><option value="hotel">Hôtel, résidence de tourisme</option><option value="sante">Santé, social, médico-social</option><option value="enseignement">Enseignement</option><option value="restauration">Restauration</option><option value="sport">Sport, vestiaires et douches</option><option value="autre">Autre</option></select></div>
+              <label class="case pleine" style="margin:0"><input type="checkbox" id="pERP"> <span data-aide="erp">Établissement recevant du public</span></label>
               <p class="hint pleine" id="aideMode" style="margin:0"></p>
             </div>
             <hr class="sep">
@@ -192,9 +200,10 @@
     <div class="panel">
       <h2 data-ico="jauge">Dimensionnement de la production</h2>
       <div class="body">
+        <label class="case" id="caseExistant"><input type="checkbox" id="prExistant" data-pr="existant"> <span data-aide="prodExistante">Vérifier une installation existante : saisir son volume et sa puissance</span></label>
         <div class="grid3" id="blocChoix" style="margin-bottom:14px">
-          <div class="fld"><label for="prVolume" data-aide="volume">Volume de stockage retenu</label><div class="ligne"><input id="prVolume" data-pr="volume" type="number" step="50" min="0"><span class="unite">l</span></div></div>
-          <div class="fld"><label for="prPuissance" data-aide="puissance">Puissance du générateur</label><div class="ligne"><input id="prPuissance" data-pr="puissance" type="number" step="0.5" min="0" placeholder="minimale"><span class="unite">kW</span></div></div>
+          <div class="fld" id="fldVolume"><label for="prVolume" data-aide="volume" id="libVolume">Volume de stockage retenu</label><div class="ligne"><input id="prVolume" data-pr="volume" type="number" step="50" min="0"><span class="unite">l</span></div></div>
+          <div class="fld"><label for="prPuissance" data-aide="puissance" id="libPuissance">Puissance du générateur</label><div class="ligne"><input id="prPuissance" data-pr="puissance" type="number" step="0.5" min="0" placeholder="minimale"><span class="unite">kW</span></div></div>
         </div>
         <div class="chiffres" id="prChiffres"></div>
         <ul class="alertes" id="prAlertes"></ul>
@@ -255,13 +264,28 @@
         <ul class="alertes" id="alertes"></ul>
       </div>
     </div>
+    <div class="panel" id="blocComparaison">
+      <h2 data-ico="tableau">Comparaison des scénarios</h2>
+      <div class="body"><div class="tableau"><table class="res" id="tabComparaison"></table></div><p class="hint">Cliquer une ligne pour afficher ce scénario.</p></div>
+    </div>
+    <div class="panel">
+      <h2 data-ico="reseau">Schéma de principe</h2>
+      <div class="body"><div class="schema" id="zoneSchema"></div><div class="legende" id="legSchema"></div><p class="hint">Schéma de principe de la production et du maintien en température retenus, sans échelle ; le réseau lui-même est sur le synoptique.</p></div>
+    </div>
     <div class="panel" id="blocBoucles">
       <h2 data-ico="boucle">Boucles et équilibrage<span class="droite"><button type="button" class="btn sec petit" id="bVoirCritique" data-ico="reseau">Voir le circuit le plus défavorisé</button></span></h2>
       <div class="body"><div class="tableau"><table class="res" id="tabBoucles"></table></div><p class="hint" id="aideBoucles"></p></div>
     </div>
     <div class="panel" id="blocPompe">
       <h2 data-ico="pompe">Circulateur</h2>
-      <div class="body" id="pompe"></div>
+      <div class="body"><div id="pompe"></div>
+        <h3 style="margin-top:16px"><span data-aide="circExistant">Circulateur existant</span></h3>
+        <div class="grid3">
+          <div class="fld"><label for="pCircQ">Débit au point de fonctionnement</label><div class="ligne"><input id="pCircQ" type="number" step="0.01" min="0" placeholder="facultatif"><span class="unite">m³/h</span></div></div>
+          <div class="fld"><label for="pCircH">Hauteur à ce débit</label><div class="ligne"><input id="pCircH" type="number" step="0.5" min="0" placeholder="facultatif"><span class="unite">kPa</span></div></div>
+        </div>
+        <div id="circVerdict"></div>
+      </div>
     </div>
     <div class="panel">
       <h2 data-ico="tuyau">Tronçons</h2>
@@ -270,6 +294,10 @@
     <div class="panel" id="blocAntennes">
       <h2 data-ico="tuyau">Antennes et distribution non maintenue</h2>
       <div class="body"><div class="tableau"><table class="res" id="tabAntennes"></table></div></div>
+    </div>
+    <div class="panel">
+      <h2 data-ico="attention">Rappels réglementaires</h2>
+      <div class="body"><ul class="hyp" id="rappels"></ul><p class="hint">Exigences des textes qui ne dimensionnent pas l'installation mais s'appliquent à ce bâtiment ; elles suivent le type de bâtiment et la case ERP de l'onglet Projet.</p></div>
     </div>
     <div class="panel">
       <h2 data-ico="livre">Hypothèses</h2>
@@ -283,14 +311,15 @@
   <div class="noprint">Tout le calcul se fait dans le navigateur : rien n'est envoyé ni conservé ailleurs, hormis le dernier réseau et le choix du thème, gardés dans ce navigateur.</div>
 </footer>
 
-<script src="src/charte.js?v=8"></script>
-<script src="src/dtu6011_p12.js?v=8"></script>
-<script src="src/en12831_3.js?v=8"></script>
-<script src="src/production.js?v=8"></script>
-<script src="src/materiaux_svg.js?v=8"></script>
-<script src="src/synoptique.js?v=8"></script>
-<script src="src/charte_b27.js?v=8"></script>
-<script src="src/note_b27.js?v=8"></script>
-<script src="src/ecs.js?v=8"></script>
+<script src="src/charte.js?v=12"></script>
+<script src="src/dtu6011_p12.js?v=12"></script>
+<script src="src/en12831_3.js?v=12"></script>
+<script src="src/production.js?v=12"></script>
+<script src="src/materiaux_svg.js?v=12"></script>
+<script src="src/synoptique.js?v=12"></script>
+<script src="src/charte_b27.js?v=12"></script>
+<script src="src/note_b27.js?v=12"></script>
+<script src="src/schema.js?v=12"></script>
+<script src="src/ecs.js?v=12"></script>
 </body>
 </html>

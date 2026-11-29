@@ -308,8 +308,13 @@
       fourni += phi / 60 - pSto - pDis;
       if (dernier) { fourniture[i] = fourni; contenu[i] = fourni - besoin; enMarche[i] = phi > 0 ? 1 : 0; energieGen += phi / 60; }
     }
+    /* Tolérance numérique de l'outil : un millième de la capacité maximale. Au pas d'une
+       minute, en stockage mélangé, les cycles de marche et d'arrêt font effleurer Q_sto,min de
+       quelques Wh à des puissances qui conviennent par ailleurs ; sans elle, le contrôle
+       basculerait d'une puissance à l'autre sur ces seuls écarts d'arrondi. */
+    const tolerance = 1e-3 * qMax;
     return { qMax, qOn, qMin, pertesStockageMinute: pSto, pertesDistributionMinute: pDis,
-      fourniture, contenu, enMarche, margeMin, minuteMarge, assure: margeMin >= 0, energieGenerateur: energieGen };
+      fourniture, contenu, enMarche, margeMin, minuteMarge, tolerance, assure: margeMin >= -tolerance, energieGenerateur: energieGen };
   }
 
   /* Valeurs initiales (B.3.5) : puissance égale à la pente moyenne de la courbe des besoins
@@ -351,7 +356,12 @@
     let n = 0;
     while (!essai(hi)) { if (borne != null || ++n > 4) return null; hi *= 2; }
     if (essai(plancher)) return plancher;
+    /* Balayage montant avant la dichotomie : en stockage mélangé, la réussite n'est pas
+       toujours monotone en puissance (cycles de marche et d'arrêt), et une dichotomie seule
+       peut s'arrêter bien au-dessus de la première puissance qui convient. */
+    const pas = Math.max(0.1, (hi - plancher) / 60);
     let lo = plancher;
+    for (let x = plancher + pas; x < hi; x += pas) { if (essai(x)) { hi = x; break; } lo = x; }
     while (hi - lo > 0.05) {
       const m = (lo + hi) / 2;
       if (essai(m)) hi = m; else lo = m;

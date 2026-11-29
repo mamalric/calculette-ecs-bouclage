@@ -21463,7 +21463,7 @@ C-5A4A52
 100
 AcDbText
  10
-461.22669456066944
+381.8858577405857
  20
 -895.6986715481172
  30
@@ -21471,7 +21471,7 @@ AcDbText
  40
 7.92
   1
-v24
+plusieurs scénarios comparés, vérifié
   7
 CARTE_ITALIQUE
  72
@@ -21501,7 +21501,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -21557,7 +21557,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -21661,7 +21661,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -21795,7 +21795,7 @@ C-5A4A52
 100
 AcDbText
  10
-717.3037656903766
+676.6709623430962
  20
 -895.6986715481172
  30
@@ -21803,7 +21803,7 @@ AcDbText
  40
 7.92
   1
-v24, à recaler
+production et maintien, vérifié
   7
 CARTE_ITALIQUE
  72
@@ -21833,7 +21833,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F3DEE2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -21889,7 +21889,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F3DEE2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -21993,7 +21993,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-7A2E3A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -22001,7 +22001,7 @@ AcDbPolyline
  70
 1
  43
-2.0
+1.5
  10
 928.0
  20
@@ -22127,7 +22127,7 @@ C-5A4A52
 100
 AcDbText
  10
-998.7728870292887
+968.1781589958159
  20
 -895.6986715481172
  30
@@ -22135,7 +22135,7 @@ AcDbText
  40
 7.92
   1
-selon l'usage
+selon le bâtiment, vérifiés
   7
 CARTE_ITALIQUE
  72
@@ -22459,7 +22459,7 @@ C-5A4A52
 100
 AcDbText
  10
-1301.2266945606696
+1229.866610878661
  20
 -895.6986715481172
  30
@@ -22467,7 +22467,7 @@ AcDbText
  40
 7.92
   1
-v24
+production et circulateur, vérifiée
   7
 CARTE_ITALIQUE
  72
