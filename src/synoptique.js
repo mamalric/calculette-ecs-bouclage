@@ -224,11 +224,11 @@
        d'un réseau d'Eau froide). Le premier fils d'un autre niveau reste dans la colonne de son
        père : colonne montante droite. Les fils du même niveau : un bout de ligne à gauche quand
        rien n'arrive de la gauche, un autre juste en dessous quand rien n'arrive par le bas, sinon
-       juste au-dessus quand rien n'arrive par le haut et que le nœud n'a pas de nom (il occupe ce
-       coin, l'étiquette du trait n'y tiendrait pas), les suivants à droite ; le dernier sur le
-       trait, les autres une voie plus bas pour que le trait
-       commun passe au-dessus d'eux, ou une voie plus haut quand ils alimentent un niveau
-       supérieur, pour que leur colonne ne recoupe pas ce trait. Chaque fils est disposé d'abord
+       juste au-dessus quand rien n'arrive par le haut, que le nœud n'a pas de nom (il occupe ce
+       coin, l'étiquette du trait n'y tiendrait pas) et que cela évite un coude, les suivants à
+       droite ; le dernier sur le trait, les autres une voie plus bas pour que le trait commun
+       passe au-dessus d'eux, ou une voie plus haut quand ils alimentent un niveau supérieur,
+       pour que leur colonne ne recoupe pas ce trait. Chaque fils est disposé d'abord
        avec tout ce qu'il alimente, colonnes montantes et étages compris, puis posé en bloc dans la
        première colonne où rien ne se touche, avec les distances de conflits() et la place du nom
        des nœuds (2026-12-05 : les colonnes et les tuiles d'un étage se chevauchaient quand un
@@ -323,7 +323,9 @@
         }
         const droite = autres.filter(m => m !== col);
         // Bouts de ligne autour du nœud : à gauche, juste en dessous, sinon juste au-dessus (pas
-        // sous un nom) ; chacun seulement s'il ne touche rien de ce qui est déjà dans le bloc
+        // sous un nom, et seulement s'il évite un coude : au moins deux fils resteraient à droite,
+        // sinon le dernier va sur le trait et laisse la place à l'étiquette du bout de gauche) ;
+        // chacun seulement s'il ne touche rien de ce qui est déjà dans le bloc
         const pres = { gauche: false, dessous: false, dessus: false };
         const essai = (cle, m, dx, dv, s) => {
           if (pres[cle]) return false;
@@ -332,12 +334,13 @@
           pres[cle] = true; B.items.push(l); poser(B, b, dx);
           return true;
         };
-        for (const m of memes) {
+        memes.forEach((m, i) => {
           if (feuille(m) && ((a.x <= 0 && essai("gauche", m, -GAUCHE, 0, { x: -1, y: 0 }))
             || (a.y >= 0 && cote !== -1 && !(col && niv(col) < L) && essai("dessous", m, 0, 1, { x: 0, y: 1 }))
-            || (a.y <= 0 && cote !== 1 && !(col && niv(col) > L) && !(n.type === "noeud" && n.nom) && essai("dessus", m, 0, -1, { x: 0, y: -1 })))) continue;
+            || (a.y <= 0 && cote !== 1 && !(col && niv(col) > L) && !(n.type === "noeud" && n.nom)
+              && droite.length + memes.length - i >= 2 && essai("dessus", m, 0, -1, { x: 0, y: -1 })))) return;
           droite.push(m);
-        }
+        });
         // Fils à droite : chacun dans la première colonne libre pour tout son bloc et son trait
         let k = 0;
         droite.forEach((m, i) => {
