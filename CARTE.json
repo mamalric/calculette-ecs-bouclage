@@ -2,7 +2,7 @@
  "format": "carte-projet 1",
  "titre": "Calculette ECS et Bouclage : le parcours de l'utilisateur",
  "sous_titre": [
-  "Version 2, brouillon du 2026-12-05, à valider",
+  "Version 2, validée le 2026-12-05",
   "Refonte sur les textes de la bibliothèque : NF EN 12831-3, NF DTU 60.11 P1-1 et P1-2, arrêté du 23 juin 1978."
  ],
  "titre_pos": [
@@ -74,7 +74,7 @@
   },
   {
    "id": "zr",
-   "titre": "Choix proposés le 2026-12-05, à valider",
+   "titre": "Décisions du 2026-12-05 : distribution",
    "x": 40.0,
    "y": 1640.0,
    "l": 1740.0,

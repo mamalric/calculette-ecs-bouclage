@@ -2,6 +2,10 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-05 (carte version 2 validée)
+- Marius valide la carte version 2 et ses sept choix pour la distribution (zone "Décisions du 2026-12-05" de la carte, § 6.2 de `docs/cadre-normatif.md`). Carte régénérée sans alerte.
+- La correction de la disposition automatique du synoptique est confiée à une session à part (code commun avec la Calculette Eau froide).
+
 ## 2026-12-05 (distribution de l'aller selon le NF DTU 60.11 P1-1)
 - Demande de Marius : ajouter la distribution d'eau chaude, de la production aux appareils, saisie sur le synoptique comme dans la Calculette Eau froide, avec reprise d'un réseau d'eau froide enregistré (sans les appareils en eau froide seule), calcul selon le NF DTU 60.11 P1-1 sur le moteur de la Calculette Eau froide, bouclage appuyé sur ce tracé, note de calcul et pilotage par une IA, sur `dev` sans publication.
 - Textes relus dans le PDF de la bibliothèque (NF DTU 60.11 P1-1, août 2013, édition en vigueur) : § 1 (domaine), § 3.1 (vitesses, pressions et note 3), tableau 1 et ses notes, tableau 2, figure 1, § 3.2.1.3 (perte de charge de l'eau chaude), § 3.2.2, figure 4 et notes 1 à 5.
