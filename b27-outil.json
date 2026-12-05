@@ -1,0 +1,1525 @@
+{
+ "convention": "b27-outil 1",
+ "id": "calculette-ecs-bouclage",
+ "nom": "Calculette ECS et Bouclage",
+ "version": "1",
+ "url": "https://mamalric.github.io/calculette-ecs-bouclage/",
+ "description": "Eau chaude sanitaire : besoins et production selon la NF EN 12831-3 (juillet 2017), distribution de la production aux appareils selon le NF DTU 60.11 P1-1 (août 2013), maintien en température (réseau bouclé, ruban chauffant ou sans maintien) selon le NF DTU 60.11 P1-2 (août 2013), avec les contrôles de l'arrêté du 23 juin 1978 modifié (art. 36), de la NF EN 806-2 et du NF DTU 60.1.",
+ "avertissement": "Outil d'aide au dimensionnement à usage professionnel : il ne remplace pas le jugement de l'ingénieur, qui vérifie les hypothèses et signe la note.",
+ "pages": [
+  {
+   "url": "https://mamalric.github.io/calculette-ecs-bouclage/ecs.html",
+   "titre": "Calculette ECS et bouclage : production, distribution et maintien en température",
+   "api": "window.B27",
+   "webmcp": true
+  }
+ ],
+ "moteurs": [
+  {
+   "fichier": "src/api_ia.js",
+   "global": "B27_IA",
+   "node": "require('./src/api_ia.js')",
+   "role": "outils, schémas, calcul et résumé"
+  },
+  {
+   "fichier": "src/pilotage_ia.js",
+   "global": "PILOTAGE_IA",
+   "node": "require('./src/pilotage_ia.js')",
+   "role": "partie commune du pilotage par une IA des outils B27 (window.B27, WebMCP, serveur MCP)"
+  },
+  {
+   "fichier": "src/modele_ecs.js",
+   "global": "ECS_MODELE",
+   "node": "require('./src/modele_ecs.js')",
+   "role": "projet et calcul complet, communs à la page"
+  },
+  {
+   "fichier": "src/dtu6011_p11.js",
+   "global": "DTU6011P11",
+   "node": "require('./src/dtu6011_p11.js')",
+   "role": "distribution, NF DTU 60.11 P1-1"
+  },
+  {
+   "fichier": "src/dtu6011_p12.js",
+   "global": "DTU6011P12",
+   "node": "require('./src/dtu6011_p12.js')",
+   "role": "maintien en température, NF DTU 60.11 P1-2"
+  },
+  {
+   "fichier": "src/en12831_3.js",
+   "global": "EN12831_3",
+   "node": "require('./src/en12831_3.js')",
+   "role": "besoins et production, NF EN 12831-3"
+  },
+  {
+   "fichier": "src/production.js",
+   "global": "ECS_PRODUCTION",
+   "node": "require('./src/production.js')",
+   "role": "postes de besoin, production retenue et contrôles"
+  }
+ ],
+ "mcp": {
+  "transport": "stdio",
+  "commande": "node src/mcp_serveur.js",
+  "versions": [
+   "2026-07-28",
+   "2025-11-25"
+  ]
+ },
+ "outils": [
+  {
+   "name": "ecs_catalogue",
+   "title": "Catalogue de la calculette ECS",
+   "description": "Rend les appareils d'eau chaude (identifiants, débits du tableau 1 du NF DTU 60.11 P1-1), ceux en eau froide seule à exclure, les matériaux et leurs tubes, les modes de maintien, les types de bâtiment et les postes de besoin de la NF EN 12831-3. À lire avant de saisir un projet.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "lieu": "partout",
+   "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "ecs_exemple",
+   "title": "Exemple de projet ECS",
+   "description": "Rend un projet complet (petit collectif R+2 : production, colonne bouclée, logements et leurs appareils, besoins) au format attendu par ecs_calculer : modèle à recopier.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "lieu": "partout",
+   "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "ecs_calculer",
+   "title": "Calculer l'eau chaude sanitaire",
+   "description": "Calcule un projet d'eau chaude sanitaire : distribution de la production aux appareils (débits de pointe, diamètres, vitesses, pertes de charge, pressions ; NF DTU 60.11 P1-1), maintien en température (boucles, retours, températures, circulateur et équilibrage, ou ruban chauffant, ou volumes sans maintien ; NF DTU 60.11 P1-2, arrêté du 23 juin 1978 art. 36) et production (besoins, volume et puissance ; NF EN 12831-3). Le bouclage reprend les diamètres de la distribution. Rend conforme, verdict, alertes citées et hypothèses. Ne modifie rien.",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "reseau"
+    ],
+    "properties": {
+     "reseau": {
+      "type": "object",
+      "description": "Projet d'eau chaude sanitaire (un scénario) : paramètres, réseau ramifié de la production aux appareils (nœuds, tronçons) et besoins de la production. Les coordonnées x et y sont facultatives : la page dispose le synoptique elle-même. Sans tronçon, seule la production est calculée.",
+      "required": [
+       "noeuds",
+       "troncons"
+      ],
+      "properties": {
+       "projet": {
+        "type": "string",
+        "description": "Nom de l'affaire."
+       },
+       "nom": {
+        "type": "string",
+        "description": "Nom du scénario."
+       },
+       "parametres": {
+        "type": "object",
+        "description": "Paramètres du projet ; chaque valeur absente prend sa valeur par défaut.",
+        "properties": {
+         "mode": {
+          "type": "string",
+          "enum": [
+           "boucle",
+           "tracage",
+           "sans"
+          ],
+          "default": "boucle",
+          "description": "Maintien en température : boucle (réseau bouclé, NF DTU 60.11 P1-2, § 5), tracage (ruban chauffant sur l'aller), sans (3 litres au plus jusqu'à chaque puisage, arrêté du 23 juin 1978, art. 36)."
+         },
+         "usage": {
+          "type": "string",
+          "enum": [
+           "habitation",
+           "bureaux",
+           "hotel",
+           "sante",
+           "enseignement",
+           "restauration",
+           "sport",
+           "autre"
+          ],
+          "default": "habitation",
+          "description": "Type de bâtiment. Les NF DTU 60.11 P1-1 et P1-2 visent l'habitation et les bureaux (§ 1) : ailleurs, ils sont appliqués par extension et signalés. Choisit aussi les rappels réglementaires et la note 1 du § 3.2.2 (enseignement, sport)."
+         },
+         "erp": {
+          "type": "boolean",
+          "description": "Établissement recevant du public (rappels de l'arrêté du 25 juin 1980 et légionelles)."
+         },
+         "tDepart": {
+          "type": "number",
+          "default": 60,
+          "description": "Température de départ de la production, en °C (50 °C au moins en tout point, art. 36)."
+         },
+         "dThetaCal": {
+          "type": "number",
+          "default": 5,
+          "description": "Chute de calcul du bouclage, en K (5 K au plus, NF EN 806-2, § 9.2.1)."
+         },
+         "tMaintien": {
+          "type": "number",
+          "default": 55,
+          "description": "Température maintenue par le ruban chauffant, en °C (mode tracage)."
+         },
+         "materiau": {
+          "type": "string",
+          "enum": [
+           "cuivre",
+           "inox",
+           "pvcc4",
+           "pvcc63",
+           "pex",
+           "ppr",
+           "multicouche",
+           "galva"
+          ],
+          "default": "cuivre",
+          "description": "Matériau par défaut des tronçons (tubes des tableaux 4 à 11 du NF DTU 60.11 P1-1)."
+         },
+         "isolant": {
+          "type": "object",
+          "description": "Calorifuge : type classe (classe 1 à 6 de la NF EN 12828+A1, Ul maximal de la classe), lambda (conductivité en W/(m.K) et épaisseur en mm, formule 1 du NF DTU 60.11 P1-2), ul (W/(m.K) connu) ou nu (tube nu).",
+          "properties": {
+           "type": {
+            "type": "string",
+            "enum": [
+             "classe",
+             "lambda",
+             "ul",
+             "nu"
+            ]
+           },
+           "classe": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+           },
+           "lambda": {
+            "type": "number"
+           },
+           "epaisseur": {
+            "type": "number"
+           },
+           "ul": {
+            "type": "number"
+           }
+          }
+         },
+         "ta": {
+          "type": "number",
+          "default": 20,
+          "description": "Ambiance par défaut autour des canalisations, en °C."
+         },
+         "singulieres": {
+          "type": "number",
+          "default": 10,
+          "description": "Pertes de charge singulières en % des pertes linéaires (environ 10 %, NF DTU 60.11 P1-2, § 5.4.9), pour la distribution comme pour le bouclage."
+         },
+         "pdcGenerateur": {
+          "type": "number",
+          "default": 0,
+          "description": "Perte de charge de la production au débit de bouclage, en kPa (fabricant)."
+         },
+         "pdcSingulieres": {
+          "type": "number",
+          "default": 0,
+          "description": "Pertes de charge des organes du circuit (clapet, filtre), en kPa (fabricant)."
+         },
+         "existant": {
+          "type": "boolean",
+          "default": false,
+          "description": "Travaux sur l'existant, canalisations hors volume chauffé (arrêté du 3 mai 2007, art. 22)."
+         },
+         "distribution": {
+          "type": "object",
+          "description": "Distribution de la production aux appareils (NF DTU 60.11 P1-1).",
+          "properties": {
+           "pression": {
+            "type": [
+             "number",
+             "string"
+            ],
+            "description": "Pression de l'eau chaude au départ de la production à l'heure de pointe, en bar ; vide : l'outil rend la pression nécessaire au départ."
+           },
+           "pressionStatique": {
+            "type": [
+             "number",
+             "string"
+            ],
+            "description": "Pression statique au départ, en bar (4 bar au plus au puisage, § 3.1)."
+           },
+           "tousSimultanes": {
+            "type": [
+             "boolean",
+             "null"
+            ],
+            "description": "Tous les lavabos et toutes les douches fonctionnent ensemble (§ 3.2.2, note 1) ; null : oui en enseignement et sport, non ailleurs."
+           }
+          }
+         },
+         "etages": {
+          "type": "array",
+          "description": "Niveaux du bas vers le haut ; l'indice sert de champ etage aux nœuds.",
+          "items": {
+           "type": "object",
+           "required": [
+            "nom",
+            "altitude"
+           ],
+           "properties": {
+            "nom": {
+             "type": "string"
+            },
+            "altitude": {
+             "type": "number",
+             "description": "Altitude du plancher en m."
+            }
+           }
+          }
+         }
+        }
+       },
+       "noeuds": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "type"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "nom": {
+           "type": "string"
+          },
+          "type": {
+           "type": "string",
+           "enum": [
+            "source",
+            "noeud",
+            "groupe"
+           ],
+           "description": "source : la production (une seule) ; noeud : dérivation ; groupe : appareils desservis (avec appareils), ou fin de boucle en boîte en bout de ligne (sans appareils)."
+          },
+          "etage": {
+           "type": "integer",
+           "minimum": 0,
+           "default": 0,
+           "description": "Indice du niveau dans parametres.etages."
+          },
+          "hauteur": {
+           "type": "number",
+           "default": 0,
+           "description": "Hauteur du point au-dessus de son plancher, en m."
+          },
+          "appareils": {
+           "type": "object",
+           "description": "Groupe : nombre de chaque appareil alimenté en eau chaude, par identifiant. WC et urinoirs, en eau froide seule, n'y vont pas.",
+           "properties": {
+            "evier": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Évier : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "lavabo": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Lavabo : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "lavemain": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Lave-mains : 0.1 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "bidet": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Bidet : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "baignoire": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Baignoire (≤ 150 l) : 0.33 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "douche": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Douche : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "bac": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Bac à laver : 0.33 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "lavelinge": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Lave-linge : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1), seulement s'il reçoit l'eau chaude"
+            },
+            "lavevaisselle": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Lave-vaisselle : 0.1 l/s (NF DTU 60.11 P1-1, tableau 1), seulement s'il reçoit l'eau chaude"
+            },
+            "poste12": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Poste d'eau, robinet ½ : 0.33 l/s (NF DTU 60.11 P1-1, tableau 1), seulement s'il reçoit l'eau chaude"
+            },
+            "poste34": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Poste d'eau, robinet ¾ : 0.42 l/s (NF DTU 60.11 P1-1, tableau 1), seulement s'il reçoit l'eau chaude"
+            }
+           },
+           "additionalProperties": false
+          },
+          "nombre": {
+           "type": "integer",
+           "minimum": 1,
+           "default": 1,
+           "description": "Groupe : nombre de groupes identiques desservis depuis ce point."
+          },
+          "seul": {
+           "type": "boolean",
+           "description": "Groupe réduit à un appareil seul."
+          },
+          "logement": {
+           "type": "boolean",
+           "description": "Groupe : entrée d'un logement, 1 bar au moins en collectif d'habitation (§ 3.1). Par défaut vrai en habitation, sauf pour un appareil seul."
+          },
+          "chambre": {
+           "type": "boolean",
+           "description": "Groupe : chambre d'hôpital, seul l'appareil le plus demandeur compte en eau chaude (§ 3.2.2, note 3)."
+          },
+          "finBoucle": {
+           "type": "boolean",
+           "description": "Nœud : fin d'une boucle (mode boucle), d'où part son retour ; ce qu'il alimente encore est en antenne (8 m et 3 litres au plus)."
+          },
+          "retour": {
+           "type": "object",
+           "description": "Retour, champs facultatifs : longueur (m, celle de l'aller par défaut), materiau, tube (diamètre imposé, sinon calculé), ta (°C), isolant.",
+           "properties": {
+            "longueur": {
+             "type": "number"
+            },
+            "materiau": {
+             "type": "string",
+             "enum": [
+              "cuivre",
+              "inox",
+              "pvcc4",
+              "pvcc63",
+              "pex",
+              "ppr",
+              "multicouche",
+              "galva"
+             ]
+            },
+            "tube": {
+             "type": "string"
+            },
+            "ta": {
+             "type": "number"
+            },
+            "isolant": {
+             "type": "object",
+             "description": "Calorifuge : type classe (classe 1 à 6 de la NF EN 12828+A1, Ul maximal de la classe), lambda (conductivité en W/(m.K) et épaisseur en mm, formule 1 du NF DTU 60.11 P1-2), ul (W/(m.K) connu) ou nu (tube nu).",
+             "properties": {
+              "type": {
+               "type": "string",
+               "enum": [
+                "classe",
+                "lambda",
+                "ul",
+                "nu"
+               ]
+              },
+              "classe": {
+               "type": "integer",
+               "minimum": 1,
+               "maximum": 6
+              },
+              "lambda": {
+               "type": "number"
+              },
+              "epaisseur": {
+               "type": "number"
+              },
+              "ul": {
+               "type": "number"
+              }
+             }
+            }
+           }
+          },
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          }
+         }
+        }
+       },
+       "troncons": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "de",
+          "vers",
+          "longueur"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "description": "Identifiant ; T1, T2... par défaut."
+          },
+          "de": {
+           "type": "string",
+           "description": "Nœud amont (côté production)."
+          },
+          "vers": {
+           "type": "string",
+           "description": "Nœud aval."
+          },
+          "longueur": {
+           "type": "number",
+           "minimum": 0,
+           "description": "Longueur développée en m."
+          },
+          "materiau": {
+           "type": "string",
+           "enum": [
+            "cuivre",
+            "inox",
+            "pvcc4",
+            "pvcc63",
+            "pex",
+            "ppr",
+            "multicouche",
+            "galva"
+           ],
+           "description": "Matériau propre au tronçon (sinon celui du projet)."
+          },
+          "tube": {
+           "type": "string",
+           "description": "Diamètre de l'aller imposé, désignation du catalogue (\"22 × 1,0\"...) ; sinon calculé par la distribution quand des appareils sont en aval, ou pris par défaut (signalé)."
+          },
+          "ta": {
+           "type": "number",
+           "description": "Ambiance du tronçon en °C."
+          },
+          "isolant": {
+           "type": "object",
+           "description": "Calorifuge : type classe (classe 1 à 6 de la NF EN 12828+A1, Ul maximal de la classe), lambda (conductivité en W/(m.K) et épaisseur en mm, formule 1 du NF DTU 60.11 P1-2), ul (W/(m.K) connu) ou nu (tube nu).",
+           "properties": {
+            "type": {
+             "type": "string",
+             "enum": [
+              "classe",
+              "lambda",
+              "ul",
+              "nu"
+             ]
+            },
+            "classe": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 6
+            },
+            "lambda": {
+             "type": "number"
+            },
+            "epaisseur": {
+             "type": "number"
+            },
+            "ul": {
+             "type": "number"
+            }
+           }
+          },
+          "dext": {
+           "type": "number",
+           "description": "Diamètre extérieur en mm (acier galvanisé au-delà du DN 15)."
+          },
+          "retour": {
+           "type": "object",
+           "description": "Retour, champs facultatifs : longueur (m, celle de l'aller par défaut), materiau, tube (diamètre imposé, sinon calculé), ta (°C), isolant.",
+           "properties": {
+            "longueur": {
+             "type": "number"
+            },
+            "materiau": {
+             "type": "string",
+             "enum": [
+              "cuivre",
+              "inox",
+              "pvcc4",
+              "pvcc63",
+              "pex",
+              "ppr",
+              "multicouche",
+              "galva"
+             ]
+            },
+            "tube": {
+             "type": "string"
+            },
+            "ta": {
+             "type": "number"
+            },
+            "isolant": {
+             "type": "object",
+             "description": "Calorifuge : type classe (classe 1 à 6 de la NF EN 12828+A1, Ul maximal de la classe), lambda (conductivité en W/(m.K) et épaisseur en mm, formule 1 du NF DTU 60.11 P1-2), ul (W/(m.K) connu) ou nu (tube nu).",
+             "properties": {
+              "type": {
+               "type": "string",
+               "enum": [
+                "classe",
+                "lambda",
+                "ul",
+                "nu"
+               ]
+              },
+              "classe": {
+               "type": "integer",
+               "minimum": 1,
+               "maximum": 6
+              },
+              "lambda": {
+               "type": "number"
+              },
+              "epaisseur": {
+               "type": "number"
+              },
+              "ul": {
+               "type": "number"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       "production": {
+        "type": "object",
+        "description": "Besoins et production (NF EN 12831-3). Sans poste, la production n'est pas calculée.",
+        "properties": {
+         "postes": {
+          "type": "array",
+          "description": "Postes de besoin journalier, voir ecs_catalogue (postes).",
+          "items": {
+           "type": "object",
+           "required": [
+            "cle",
+            "n"
+           ],
+           "properties": {
+            "cle": {
+             "type": "string",
+             "enum": [
+              "log:collectif",
+              "log:individuel",
+              "vol:hebergement",
+              "vol:santeSansHebergement",
+              "vol:santeSansBlanchisserie",
+              "vol:santeAvecBlanchisserie",
+              "vol:resto2Trad",
+              "vol:resto2Self",
+              "vol:resto1Trad",
+              "vol:resto1Self",
+              "vol:hotel1",
+              "vol:hotel1B",
+              "vol:hotel2",
+              "vol:hotel2B",
+              "vol:hotel3",
+              "vol:hotel3B",
+              "vol:hotel4",
+              "vol:hotel4B",
+              "vol:sport",
+              "enu:bureaux",
+              "enu:hopital",
+              "enu:ecoleSansDouche",
+              "enu:ecoleAvecDouches",
+              "enu:magasin",
+              "enu:atelier",
+              "enu:hotelModeste",
+              "enu:hotelIntermediaire",
+              "enu:hotelLuxe",
+              "enu:restaurant",
+              "enu:maisonRetraite",
+              "enu:caserne",
+              "enu:sportDouches",
+              "enu:cuisine",
+              "enu:boulangerie",
+              "enu:coiffeur",
+              "enu:boucher",
+              "enu:blanchisserie",
+              "enu:brasserie",
+              "enu:laiterie",
+              "ens:bureaux",
+              "ens:hopital",
+              "ens:ecoleSansDouche",
+              "ens:ecoleAvecDouches",
+              "ens:magasin",
+              "ens:atelier",
+              "ens:hotelModeste",
+              "ens:hotelIntermediaire",
+              "ens:hotelLuxe",
+              "ens:restaurant",
+              "ens:maisonRetraite",
+              "ens:caserne",
+              "per:residentielSimple",
+              "per:residentielLuxe",
+              "per:individuel",
+              "per:collectif",
+              "lib:litres",
+              "lib:kwh"
+             ]
+            },
+            "nom": {
+             "type": "string"
+            },
+            "n": {
+             "type": "number",
+             "description": "Nombre d'unités (logements, lits, repas, m², personnes) ou valeur saisie (l/j, kWh/j)."
+            },
+            "surface": {
+             "type": "number",
+             "description": "Logements : surface habitable par logement, en m² (formules B.1 à B.5)."
+            },
+            "lpp": {
+             "type": "number",
+             "description": "Litres par personne (tableau B.5)."
+            },
+            "tChaude": {
+             "type": "number",
+             "description": "Volume saisi : sa température, en °C."
+            }
+           }
+          }
+         },
+         "profil": {
+          "type": "string",
+          "description": "Profil horaire : XXS à XXL (tableau B.1) ou logementIndividuel, logementCollectif, foyerPersonnesAgees, residenceEtudiants, hopital (tableau B.2)."
+         },
+         "type": {
+          "type": "string",
+          "enum": [
+           "charge",
+           "melange",
+           "instantanee"
+          ],
+          "default": "charge",
+          "description": "Stockage à charge, stockage mélangé ou production sans stockage."
+         },
+         "volume": {
+          "type": "number",
+          "description": "Volume de stockage retenu, en l."
+         },
+         "puissance": {
+          "type": [
+           "number",
+           "string"
+          ],
+          "description": "Puissance du générateur en kW ; vide : la plus petite qui assure les besoins."
+         },
+         "existant": {
+          "type": "boolean",
+          "description": "Production existante à contrôler."
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "lieu": "partout",
+   "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "ecs_reprise_eau_froide",
+   "title": "Reprendre un réseau de la Calculette Eau froide",
+   "description": "Convertit un réseau enregistré par la Calculette Eau froide (ou rendu par eau_froide_cvc_lire) en projet d'eau chaude : niveaux, tracé et appareils ; WC et urinoirs retirés, machines et postes d'eau retirés sauf s'ils sont dans garder, groupe vidé retiré avec son tronçon. Rend le réseau à compléter (fins de boucle, besoins) puis à passer à ecs_calculer ou ecs_charger. Ne modifie rien.",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "reseau_eau_froide"
+    ],
+    "properties": {
+     "reseau_eau_froide": {
+      "type": "object",
+      "description": "Réseau de la Calculette Eau froide : parametres.etages, noeuds (source, noeud, groupe avec appareils), troncons."
+     },
+     "garder": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "lavelinge",
+        "lavevaisselle",
+        "poste12",
+        "poste34"
+       ]
+      },
+      "description": "Appareils le plus souvent en eau froide seule à reprendre quand même en eau chaude."
+     }
+    }
+   },
+   "lieu": "partout",
+   "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "ecs_lire",
+   "title": "Lire le projet de la page",
+   "description": "Rend le scénario affiché dans la page (réseau, paramètres et production saisis par l'utilisateur) et le résumé de son calcul.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "lieu": "page",
+   "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "ecs_charger",
+   "title": "Charger un projet dans la page",
+   "description": "Remplace le scénario affiché dans la page par celui donné, dispose le synoptique s'il n'a pas de coordonnées, recalcule et rend le résumé. Le scénario remplacé reste récupérable par ecs_restaurer.",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "reseau"
+    ],
+    "properties": {
+     "reseau": {
+      "type": "object",
+      "description": "Projet d'eau chaude sanitaire (un scénario) : paramètres, réseau ramifié de la production aux appareils (nœuds, tronçons) et besoins de la production. Les coordonnées x et y sont facultatives : la page dispose le synoptique elle-même. Sans tronçon, seule la production est calculée.",
+      "required": [
+       "noeuds",
+       "troncons"
+      ],
+      "properties": {
+       "projet": {
+        "type": "string",
+        "description": "Nom de l'affaire."
+       },
+       "nom": {
+        "type": "string",
+        "description": "Nom du scénario."
+       },
+       "parametres": {
+        "type": "object",
+        "description": "Paramètres du projet ; chaque valeur absente prend sa valeur par défaut.",
+        "properties": {
+         "mode": {
+          "type": "string",
+          "enum": [
+           "boucle",
+           "tracage",
+           "sans"
+          ],
+          "default": "boucle",
+          "description": "Maintien en température : boucle (réseau bouclé, NF DTU 60.11 P1-2, § 5), tracage (ruban chauffant sur l'aller), sans (3 litres au plus jusqu'à chaque puisage, arrêté du 23 juin 1978, art. 36)."
+         },
+         "usage": {
+          "type": "string",
+          "enum": [
+           "habitation",
+           "bureaux",
+           "hotel",
+           "sante",
+           "enseignement",
+           "restauration",
+           "sport",
+           "autre"
+          ],
+          "default": "habitation",
+          "description": "Type de bâtiment. Les NF DTU 60.11 P1-1 et P1-2 visent l'habitation et les bureaux (§ 1) : ailleurs, ils sont appliqués par extension et signalés. Choisit aussi les rappels réglementaires et la note 1 du § 3.2.2 (enseignement, sport)."
+         },
+         "erp": {
+          "type": "boolean",
+          "description": "Établissement recevant du public (rappels de l'arrêté du 25 juin 1980 et légionelles)."
+         },
+         "tDepart": {
+          "type": "number",
+          "default": 60,
+          "description": "Température de départ de la production, en °C (50 °C au moins en tout point, art. 36)."
+         },
+         "dThetaCal": {
+          "type": "number",
+          "default": 5,
+          "description": "Chute de calcul du bouclage, en K (5 K au plus, NF EN 806-2, § 9.2.1)."
+         },
+         "tMaintien": {
+          "type": "number",
+          "default": 55,
+          "description": "Température maintenue par le ruban chauffant, en °C (mode tracage)."
+         },
+         "materiau": {
+          "type": "string",
+          "enum": [
+           "cuivre",
+           "inox",
+           "pvcc4",
+           "pvcc63",
+           "pex",
+           "ppr",
+           "multicouche",
+           "galva"
+          ],
+          "default": "cuivre",
+          "description": "Matériau par défaut des tronçons (tubes des tableaux 4 à 11 du NF DTU 60.11 P1-1)."
+         },
+         "isolant": {
+          "type": "object",
+          "description": "Calorifuge : type classe (classe 1 à 6 de la NF EN 12828+A1, Ul maximal de la classe), lambda (conductivité en W/(m.K) et épaisseur en mm, formule 1 du NF DTU 60.11 P1-2), ul (W/(m.K) connu) ou nu (tube nu).",
+          "properties": {
+           "type": {
+            "type": "string",
+            "enum": [
+             "classe",
+             "lambda",
+             "ul",
+             "nu"
+            ]
+           },
+           "classe": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+           },
+           "lambda": {
+            "type": "number"
+           },
+           "epaisseur": {
+            "type": "number"
+           },
+           "ul": {
+            "type": "number"
+           }
+          }
+         },
+         "ta": {
+          "type": "number",
+          "default": 20,
+          "description": "Ambiance par défaut autour des canalisations, en °C."
+         },
+         "singulieres": {
+          "type": "number",
+          "default": 10,
+          "description": "Pertes de charge singulières en % des pertes linéaires (environ 10 %, NF DTU 60.11 P1-2, § 5.4.9), pour la distribution comme pour le bouclage."
+         },
+         "pdcGenerateur": {
+          "type": "number",
+          "default": 0,
+          "description": "Perte de charge de la production au débit de bouclage, en kPa (fabricant)."
+         },
+         "pdcSingulieres": {
+          "type": "number",
+          "default": 0,
+          "description": "Pertes de charge des organes du circuit (clapet, filtre), en kPa (fabricant)."
+         },
+         "existant": {
+          "type": "boolean",
+          "default": false,
+          "description": "Travaux sur l'existant, canalisations hors volume chauffé (arrêté du 3 mai 2007, art. 22)."
+         },
+         "distribution": {
+          "type": "object",
+          "description": "Distribution de la production aux appareils (NF DTU 60.11 P1-1).",
+          "properties": {
+           "pression": {
+            "type": [
+             "number",
+             "string"
+            ],
+            "description": "Pression de l'eau chaude au départ de la production à l'heure de pointe, en bar ; vide : l'outil rend la pression nécessaire au départ."
+           },
+           "pressionStatique": {
+            "type": [
+             "number",
+             "string"
+            ],
+            "description": "Pression statique au départ, en bar (4 bar au plus au puisage, § 3.1)."
+           },
+           "tousSimultanes": {
+            "type": [
+             "boolean",
+             "null"
+            ],
+            "description": "Tous les lavabos et toutes les douches fonctionnent ensemble (§ 3.2.2, note 1) ; null : oui en enseignement et sport, non ailleurs."
+           }
+          }
+         },
+         "etages": {
+          "type": "array",
+          "description": "Niveaux du bas vers le haut ; l'indice sert de champ etage aux nœuds.",
+          "items": {
+           "type": "object",
+           "required": [
+            "nom",
+            "altitude"
+           ],
+           "properties": {
+            "nom": {
+             "type": "string"
+            },
+            "altitude": {
+             "type": "number",
+             "description": "Altitude du plancher en m."
+            }
+           }
+          }
+         }
+        }
+       },
+       "noeuds": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "type"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "nom": {
+           "type": "string"
+          },
+          "type": {
+           "type": "string",
+           "enum": [
+            "source",
+            "noeud",
+            "groupe"
+           ],
+           "description": "source : la production (une seule) ; noeud : dérivation ; groupe : appareils desservis (avec appareils), ou fin de boucle en boîte en bout de ligne (sans appareils)."
+          },
+          "etage": {
+           "type": "integer",
+           "minimum": 0,
+           "default": 0,
+           "description": "Indice du niveau dans parametres.etages."
+          },
+          "hauteur": {
+           "type": "number",
+           "default": 0,
+           "description": "Hauteur du point au-dessus de son plancher, en m."
+          },
+          "appareils": {
+           "type": "object",
+           "description": "Groupe : nombre de chaque appareil alimenté en eau chaude, par identifiant. WC et urinoirs, en eau froide seule, n'y vont pas.",
+           "properties": {
+            "evier": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Évier : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "lavabo": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Lavabo : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "lavemain": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Lave-mains : 0.1 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "bidet": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Bidet : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "baignoire": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Baignoire (≤ 150 l) : 0.33 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "douche": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Douche : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "bac": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Bac à laver : 0.33 l/s (NF DTU 60.11 P1-1, tableau 1)"
+            },
+            "lavelinge": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Lave-linge : 0.2 l/s (NF DTU 60.11 P1-1, tableau 1), seulement s'il reçoit l'eau chaude"
+            },
+            "lavevaisselle": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Lave-vaisselle : 0.1 l/s (NF DTU 60.11 P1-1, tableau 1), seulement s'il reçoit l'eau chaude"
+            },
+            "poste12": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Poste d'eau, robinet ½ : 0.33 l/s (NF DTU 60.11 P1-1, tableau 1), seulement s'il reçoit l'eau chaude"
+            },
+            "poste34": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Poste d'eau, robinet ¾ : 0.42 l/s (NF DTU 60.11 P1-1, tableau 1), seulement s'il reçoit l'eau chaude"
+            }
+           },
+           "additionalProperties": false
+          },
+          "nombre": {
+           "type": "integer",
+           "minimum": 1,
+           "default": 1,
+           "description": "Groupe : nombre de groupes identiques desservis depuis ce point."
+          },
+          "seul": {
+           "type": "boolean",
+           "description": "Groupe réduit à un appareil seul."
+          },
+          "logement": {
+           "type": "boolean",
+           "description": "Groupe : entrée d'un logement, 1 bar au moins en collectif d'habitation (§ 3.1). Par défaut vrai en habitation, sauf pour un appareil seul."
+          },
+          "chambre": {
+           "type": "boolean",
+           "description": "Groupe : chambre d'hôpital, seul l'appareil le plus demandeur compte en eau chaude (§ 3.2.2, note 3)."
+          },
+          "finBoucle": {
+           "type": "boolean",
+           "description": "Nœud : fin d'une boucle (mode boucle), d'où part son retour ; ce qu'il alimente encore est en antenne (8 m et 3 litres au plus)."
+          },
+          "retour": {
+           "type": "object",
+           "description": "Retour, champs facultatifs : longueur (m, celle de l'aller par défaut), materiau, tube (diamètre imposé, sinon calculé), ta (°C), isolant.",
+           "properties": {
+            "longueur": {
+             "type": "number"
+            },
+            "materiau": {
+             "type": "string",
+             "enum": [
+              "cuivre",
+              "inox",
+              "pvcc4",
+              "pvcc63",
+              "pex",
+              "ppr",
+              "multicouche",
+              "galva"
+             ]
+            },
+            "tube": {
+             "type": "string"
+            },
+            "ta": {
+             "type": "number"
+            },
+            "isolant": {
+             "type": "object",
+             "description": "Calorifuge : type classe (classe 1 à 6 de la NF EN 12828+A1, Ul maximal de la classe), lambda (conductivité en W/(m.K) et épaisseur en mm, formule 1 du NF DTU 60.11 P1-2), ul (W/(m.K) connu) ou nu (tube nu).",
+             "properties": {
+              "type": {
+               "type": "string",
+               "enum": [
+                "classe",
+                "lambda",
+                "ul",
+                "nu"
+               ]
+              },
+              "classe": {
+               "type": "integer",
+               "minimum": 1,
+               "maximum": 6
+              },
+              "lambda": {
+               "type": "number"
+              },
+              "epaisseur": {
+               "type": "number"
+              },
+              "ul": {
+               "type": "number"
+              }
+             }
+            }
+           }
+          },
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          }
+         }
+        }
+       },
+       "troncons": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "de",
+          "vers",
+          "longueur"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "description": "Identifiant ; T1, T2... par défaut."
+          },
+          "de": {
+           "type": "string",
+           "description": "Nœud amont (côté production)."
+          },
+          "vers": {
+           "type": "string",
+           "description": "Nœud aval."
+          },
+          "longueur": {
+           "type": "number",
+           "minimum": 0,
+           "description": "Longueur développée en m."
+          },
+          "materiau": {
+           "type": "string",
+           "enum": [
+            "cuivre",
+            "inox",
+            "pvcc4",
+            "pvcc63",
+            "pex",
+            "ppr",
+            "multicouche",
+            "galva"
+           ],
+           "description": "Matériau propre au tronçon (sinon celui du projet)."
+          },
+          "tube": {
+           "type": "string",
+           "description": "Diamètre de l'aller imposé, désignation du catalogue (\"22 × 1,0\"...) ; sinon calculé par la distribution quand des appareils sont en aval, ou pris par défaut (signalé)."
+          },
+          "ta": {
+           "type": "number",
+           "description": "Ambiance du tronçon en °C."
+          },
+          "isolant": {
+           "type": "object",
+           "description": "Calorifuge : type classe (classe 1 à 6 de la NF EN 12828+A1, Ul maximal de la classe), lambda (conductivité en W/(m.K) et épaisseur en mm, formule 1 du NF DTU 60.11 P1-2), ul (W/(m.K) connu) ou nu (tube nu).",
+           "properties": {
+            "type": {
+             "type": "string",
+             "enum": [
+              "classe",
+              "lambda",
+              "ul",
+              "nu"
+             ]
+            },
+            "classe": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 6
+            },
+            "lambda": {
+             "type": "number"
+            },
+            "epaisseur": {
+             "type": "number"
+            },
+            "ul": {
+             "type": "number"
+            }
+           }
+          },
+          "dext": {
+           "type": "number",
+           "description": "Diamètre extérieur en mm (acier galvanisé au-delà du DN 15)."
+          },
+          "retour": {
+           "type": "object",
+           "description": "Retour, champs facultatifs : longueur (m, celle de l'aller par défaut), materiau, tube (diamètre imposé, sinon calculé), ta (°C), isolant.",
+           "properties": {
+            "longueur": {
+             "type": "number"
+            },
+            "materiau": {
+             "type": "string",
+             "enum": [
+              "cuivre",
+              "inox",
+              "pvcc4",
+              "pvcc63",
+              "pex",
+              "ppr",
+              "multicouche",
+              "galva"
+             ]
+            },
+            "tube": {
+             "type": "string"
+            },
+            "ta": {
+             "type": "number"
+            },
+            "isolant": {
+             "type": "object",
+             "description": "Calorifuge : type classe (classe 1 à 6 de la NF EN 12828+A1, Ul maximal de la classe), lambda (conductivité en W/(m.K) et épaisseur en mm, formule 1 du NF DTU 60.11 P1-2), ul (W/(m.K) connu) ou nu (tube nu).",
+             "properties": {
+              "type": {
+               "type": "string",
+               "enum": [
+                "classe",
+                "lambda",
+                "ul",
+                "nu"
+               ]
+              },
+              "classe": {
+               "type": "integer",
+               "minimum": 1,
+               "maximum": 6
+              },
+              "lambda": {
+               "type": "number"
+              },
+              "epaisseur": {
+               "type": "number"
+              },
+              "ul": {
+               "type": "number"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       "production": {
+        "type": "object",
+        "description": "Besoins et production (NF EN 12831-3). Sans poste, la production n'est pas calculée.",
+        "properties": {
+         "postes": {
+          "type": "array",
+          "description": "Postes de besoin journalier, voir ecs_catalogue (postes).",
+          "items": {
+           "type": "object",
+           "required": [
+            "cle",
+            "n"
+           ],
+           "properties": {
+            "cle": {
+             "type": "string",
+             "enum": [
+              "log:collectif",
+              "log:individuel",
+              "vol:hebergement",
+              "vol:santeSansHebergement",
+              "vol:santeSansBlanchisserie",
+              "vol:santeAvecBlanchisserie",
+              "vol:resto2Trad",
+              "vol:resto2Self",
+              "vol:resto1Trad",
+              "vol:resto1Self",
+              "vol:hotel1",
+              "vol:hotel1B",
+              "vol:hotel2",
+              "vol:hotel2B",
+              "vol:hotel3",
+              "vol:hotel3B",
+              "vol:hotel4",
+              "vol:hotel4B",
+              "vol:sport",
+              "enu:bureaux",
+              "enu:hopital",
+              "enu:ecoleSansDouche",
+              "enu:ecoleAvecDouches",
+              "enu:magasin",
+              "enu:atelier",
+              "enu:hotelModeste",
+              "enu:hotelIntermediaire",
+              "enu:hotelLuxe",
+              "enu:restaurant",
+              "enu:maisonRetraite",
+              "enu:caserne",
+              "enu:sportDouches",
+              "enu:cuisine",
+              "enu:boulangerie",
+              "enu:coiffeur",
+              "enu:boucher",
+              "enu:blanchisserie",
+              "enu:brasserie",
+              "enu:laiterie",
+              "ens:bureaux",
+              "ens:hopital",
+              "ens:ecoleSansDouche",
+              "ens:ecoleAvecDouches",
+              "ens:magasin",
+              "ens:atelier",
+              "ens:hotelModeste",
+              "ens:hotelIntermediaire",
+              "ens:hotelLuxe",
+              "ens:restaurant",
+              "ens:maisonRetraite",
+              "ens:caserne",
+              "per:residentielSimple",
+              "per:residentielLuxe",
+              "per:individuel",
+              "per:collectif",
+              "lib:litres",
+              "lib:kwh"
+             ]
+            },
+            "nom": {
+             "type": "string"
+            },
+            "n": {
+             "type": "number",
+             "description": "Nombre d'unités (logements, lits, repas, m², personnes) ou valeur saisie (l/j, kWh/j)."
+            },
+            "surface": {
+             "type": "number",
+             "description": "Logements : surface habitable par logement, en m² (formules B.1 à B.5)."
+            },
+            "lpp": {
+             "type": "number",
+             "description": "Litres par personne (tableau B.5)."
+            },
+            "tChaude": {
+             "type": "number",
+             "description": "Volume saisi : sa température, en °C."
+            }
+           }
+          }
+         },
+         "profil": {
+          "type": "string",
+          "description": "Profil horaire : XXS à XXL (tableau B.1) ou logementIndividuel, logementCollectif, foyerPersonnesAgees, residenceEtudiants, hopital (tableau B.2)."
+         },
+         "type": {
+          "type": "string",
+          "enum": [
+           "charge",
+           "melange",
+           "instantanee"
+          ],
+          "default": "charge",
+          "description": "Stockage à charge, stockage mélangé ou production sans stockage."
+         },
+         "volume": {
+          "type": "number",
+          "description": "Volume de stockage retenu, en l."
+         },
+         "puissance": {
+          "type": [
+           "number",
+           "string"
+          ],
+          "description": "Puissance du générateur en kW ; vide : la plus petite qui assure les besoins."
+         },
+         "existant": {
+          "type": "boolean",
+          "description": "Production existante à contrôler."
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "lieu": "page",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "ecs_restaurer",
+   "title": "Restaurer le projet d'avant",
+   "description": "Remet dans la page le scénario qu'avait remplacé le dernier ecs_charger.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "lieu": "page",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "ecs_note",
+   "title": "Note de calcul ECS",
+   "description": "Produit la note de calcul à la charte B27 (page de garde, hypothèses et méthode, schéma de principe, besoins et production, synoptique, distribution, bouclage, rappels réglementaires, conclusion) pour le scénario de la page, à imprimer en PDF depuis le navigateur. Option affaire : champs de la page de garde (projet, lieu, phase, numero, reference, date, indice, moa, moaAdresse, archi, archiAdresse, etabli, verifie). L'indice ne change qu'à une nouvelle diffusion.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "affaire": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "Champs de la page de garde à reprendre (ils restent enregistrés dans la page)."
+     },
+     "sortie": {
+      "type": "string",
+      "enum": [
+       "ouvrir",
+       "telecharger",
+       "html",
+       "resume"
+      ],
+      "default": "ouvrir",
+      "description": "ouvrir : la note s'ouvre dans un nouvel onglet ; telecharger : fichier .html ; html : rend le HTML complet ; resume : titre, nom de fichier et sommaire seulement."
+     }
+    }
+   },
+   "lieu": "page",
+   "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  }
+ ]
+}

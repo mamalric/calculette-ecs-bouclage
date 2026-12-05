@@ -1,10 +1,15 @@
-/* Calculette ECS et bouclage : la page. Relie le synoptique (src/synoptique.js), le moteur du
+/* Calculette ECS et bouclage : la page. Relie le synoptique (src/synoptique.js), le moteur de la
+   distribution selon le NF DTU 60.11 P1-1 (src/dtu6011_p11.js), celui du bouclage selon le
    NF DTU 60.11 P1-2 (src/dtu6011_p12.js) et les panneaux, sur le modèle de la Calculette Eau
-   froide. Le calcul se refait à chaque modification. */
+   froide. Le calcul se refait à chaque modification. Quand des appareils sont posés sur le
+   synoptique, la distribution donne le diamètre de chaque tronçon de l'aller, que le bouclage
+   reprend sauf diamètre imposé. */
 (function () {
   "use strict";
   const D = window.DTU6011P12;
   const P = window.ECS_PRODUCTION;
+  const E = window.DTU6011P11;
+  const M = window.ECS_MODELE;
   const CLE = "calculette_ecs_bouclage";
   const $ = id => document.getElementById(id);
   const message = CHARTE.message;
@@ -23,6 +28,7 @@
       parametres: { mode: "boucle", usage: "habitation", tDepart: 60, dThetaCal: 5, tMaintien: 55, materiau: "cuivre",
         isolant: { type: "classe", classe: 4, lambda: 0.035, epaisseur: 30, ul: 0.25 }, ta: 20, singulieres: 10,
         pdcGenerateur: 0, pdcSingulieres: 0, existant: false, erp: false, circExistant: { debit: "", hmt: "" },
+        distribution: { pression: "", pressionStatique: "", tousSimultanes: null },
         etages: [{ nom: "Sous-sol", altitude: -3 }, { nom: "RDC", altitude: 0 }, { nom: "R+1", altitude: 3 }] },
       noeuds: [{ id: "P", nom: "Production ECS", type: "source", etage: 0, hauteur: 0, x: 0, y: yNiv(0) }],
       troncons: [], trace: Synoptique.VERSION_TRACE,
@@ -62,6 +68,7 @@
       delete r.format; delete r.affaire;
       r.nom = r.nom || `Scénario ${i + 1}`;
       r.parametres = Object.assign(vierge().parametres, r.parametres);
+      r.parametres.distribution = Object.assign(vierge().parametres.distribution, r.parametres.distribution);
       r.production = P.normaliser(r.production);
     });
     const actif = lu.actif >= 0 && lu.actif < scenarios.length ? lu.actif : 0;
@@ -72,7 +79,7 @@
   }
   let etat = normaliserEtat(charger()) || normaliserEtat(null);
   let reseau = etat.scenarios[etat.actif];
-  let resultat = null, prod = null, cleProd = "", alertesBouclage = [];
+  let resultat = null, dist = null, prod = null, cleProd = "", alertesBouclage = [];
   const serialiser = () => ({ format: "calculette-ecs-bouclage 2", affaire: etat.affaire, actif: etat.actif,
     scenarios: etat.scenarios.map(r => Object.assign({}, r, { affaire: undefined })) });
   function memoriser() {
@@ -83,28 +90,13 @@
   const nomNoeud = id => { const n = noeud(id); return n ? (n.nom || n.id) : id; };
   const altitude = n => ((reseau.parametres.etages[n.etage] || {}).altitude || 0) + (Number(n.hauteur) || 0);
 
-  /* Calorifuge : { type: "classe" | "lambda" | "ul" | "nu", classe, lambda, epaisseur, ul } dans la
-     page, traduit pour le moteur ; absent : celui par défaut (ou celui de l'aller pour un retour). */
-  const isolantMoteur = i => !i ? undefined : i.type === "nu" ? null
-    : i.type === "lambda" ? { lambda: Number(i.lambda) || 0.04, epaisseur: Number(i.epaisseur) || 0 }
-    : i.type === "ul" ? { ul: Number(i.ul) || 0 } : { classe: Number(i.classe) || 4 };
+  // Calorifuge : { type: "classe" | "lambda" | "ul" | "nu", ... } dans la page (src/modele_ecs.js)
   const libIsolant = i => !i ? "" : i.type === "nu" ? "tube nu" : i.type === "lambda" ? `λ ${fmt(i.lambda, 3)} W/(m.K), ${fmt(i.epaisseur, 0)} mm`
     : i.type === "ul" ? `Ul ${fmt(i.ul, 3)} W/(m.K) saisi` : `classe ${i.classe} (NF EN 12828+A1)`;
-  const nombre = v => (v === "" || v == null || !isFinite(Number(v))) ? undefined : Number(v);
-  const retourMoteur = x => x ? { L: nombre(x.longueur), mat: x.materiau || undefined, tube: x.tube || undefined, dext: nombre(x.dext), ta: nombre(x.ta), isolant: isolantMoteur(x.isolant) } : undefined;
-
-  function entree(r) {
-    r = r || reseau;
-    const p = r.parametres;
-    return {
-      mode: p.mode, tDepart: p.tDepart, dThetaCal: p.dThetaCal, tMaintien: p.tMaintien, majoration: (Number(p.singulieres) || 0) / 100,
-      usage: p.usage, existantHorsVolume: !!p.existant, pdcGenerateur: p.pdcGenerateur, pdcSingulieres: p.pdcSingulieres,
-      defaut: { mat: p.materiau, isolant: isolantMoteur(p.isolant), ta: p.ta },
-      noeuds: r.noeuds.map(n => ({ id: n.id, nom: n.nom || n.id, type: n.type === "source" ? "source" : n.type === "groupe" ? "boucle" : "noeud", retour: retourMoteur(n.retour) })),
-      troncons: r.troncons.map(t => ({ id: t.id, de: t.de, vers: t.vers, L: Number(t.longueur) || 0, mat: t.materiau || undefined, tube: t.tube || undefined,
-        dext: nombre(t.dext), ta: nombre(t.ta), isolant: isolantMoteur(t.isolant), retour: retourMoteur(t.retour) }))
-    };
-  }
+  // Fins de boucle, groupes d'appareils, diamètres repris de la distribution et entrée du moteur
+  // du bouclage : src/modele_ecs.js, commun à la page et au pilotage par une IA.
+  const { estFin, estApp, tubeDist } = M;
+  const entree = (r, dr) => M.entree(r || reseau, dr);
 
   /* ---------------- synoptique */
   const syn = new Synoptique($("synoptique"), {
@@ -114,14 +106,27 @@
     barre: document.querySelector(".outils"),
     coloration: () => colorer(),
     aide: $("aideOutil"),
-    nomGroupe: "fin de boucle", deGroupe: "d'une fin de boucle", extremite: "Une fin de boucle", nomSeul: "une fin de boucle",
+    nomGroupe: "groupe d'appareils", deGroupe: "d'un groupe d'appareils", extremite: "Un groupe d'appareils, un appareil seul ou une fin de boucle en bout de ligne", nomSeul: "un appareil seul",
     lettreSource: "P",
     message,
-    pictogramme: () => PICTO_BOUCLE,
-    resume: () => "",
+    pictogramme: n => n.appareils ? (APPAREILS_SVG.TRACES[Object.keys(n.appareils).find(k => Number(n.appareils[k]) > 0)] || APPAREILS_SVG.TRACES.lavabo) : PICTO_BOUCLE,
+    resume: n => resumeAppareils(n),
+    marque: n => n.finBoucle ? PICTO_BOUCLE : null,
     nouveauGroupe: n => {
-      if (!n.nom) n.nom = "Boucle " + reseau.noeuds.filter(x => x.type === "groupe").length;
-      n.retour = n.retour || {};
+      if (n.appareils) {   // appareil seul, posé par le bouton du même nom
+        const a = E.APPAREILS.find(x => Number(n.appareils[x.id]) > 0);
+        if (!n.nom && a) n.nom = a.nom;
+        n.nombre = 1;
+        return;
+      }
+      if (n.seul) {        // fin de boucle en boîte, en bout de ligne
+        if (!n.nom) n.nom = "Boucle " + reseau.noeuds.filter(estFin).length;
+        n.retour = n.retour || {};
+        return;
+      }
+      const hab = reseau.parametres.usage === "habitation";
+      Object.assign(n, { nom: n.nom || (hab ? "Logement " : "Groupe ") + reseau.noeuds.filter(x => estApp(x) && !x.seul).length, nombre: n.nombre || 1,
+        logement: n.logement ?? hab, appareils: hab ? { evier: 1, lavabo: 1, douche: 1 } : { lavabo: 1, douche: 1 } });
     },
     nouveauTroncon: (t, a, b) => {
       const dz = Math.abs(altitude(a) - altitude(b));
@@ -129,15 +134,23 @@
     },
     retour: t => { const r = resultat && resultat.troncons[t.id]; return !!r && resultat.mode === "boucle" && (r.role === "collecteur" || r.role === "boucle"); },
     etiquette: t => {
-      const r = resultat && resultat.troncons[t.id];
-      if (!r) return { lignes: [t.id], niveau: null };
-      const niveau = alerteDe(t.id) || "ok", nom = `${t.id}  ${r.tube}`;
+      const r = resultat && resultat.troncons[t.id], x = dist && dist.troncons[t.id] && !dist.troncons[t.id].vide ? dist.troncons[t.id] : null;
+      if (!r && !x) return { lignes: [t.id], niveau: null };
+      const niveau = alerteDe(t.id) || "ok";
+      if (x) {   // distribution saisie : débit et vitesse de pointe, puis le bouclage s'il y en a
+        const l = [`${t.id}  ${(r && r.tube) || x.tube || "hors tableau"}${r && r.retour ? " / " + r.retour.tube : ""}`, `${fmt(x.q, 2)} l/s  ${fmt(x.v, 2)} m/s`];
+        if (r && r.role === "trace") l.push(`${fmt(r.Q, 0)} W de ruban`);
+        else if (r && r.q != null && r.role !== "antenne") l.push(`${fmt(r.q * 1000, 0)} l/h  ${fmt(r.tOut, 1)} °C`);
+        return { lignes: l, niveau, classe: r ? r.role : "" };
+      }
+      const nom = `${t.id}  ${r.tube}`;
       if (r.role === "antenne") return { lignes: [nom, `${fmt(r.volume, 2)} l d'eau`], niveau, classe: "antenne" };
       if (r.role === "trace") return { lignes: [nom, `${fmt(r.Q, 0)} W, ${fmt(r.wParM, 1)} W/m`], niveau, classe: "trace" };
       if (r.q == null) return { lignes: [nom], niveau, classe: r.role };
       return { lignes: [nom + (r.retour ? " / " + r.retour.tube : ""), `${fmt(r.q * 1000, 0)} l/h  ${fmt(r.tOut, 1)} °C`], niveau, classe: r.role };
     },
     critique: () => {
+      if (affichage === "critiqueDist") return dist && dist.critique ? { troncons: new Set(dist.critique.etapes.map(e => e.troncon)), noeud: dist.critique.noeud } : null;
       if (affichage !== "critique" || !resultat || !resultat.circuitDefavorise) return null;
       const b = resultat.boucles.find(x => x.id === resultat.circuitDefavorise);
       return b ? { troncons: new Set(b.circuit), noeud: b.id } : null;
@@ -148,6 +161,16 @@
         if (resultat.mode === "boucle" && resultat.boucles.length) return { niveau: alerteDe(n.id), texte: `retour ${fmt(resultat.tRetourProduction, 1)} °C` };
         if (resultat.mode === "tracage" && resultat.pertes) return { texte: `${fmt(resultat.pertes, 0)} W de ruban` };
         return null;
+      }
+      if (estApp(n)) {
+        const t = reseau.troncons.find(x => x.vers === n.id), x = t && dist && dist.troncons[t.id], rn = dist && dist.noeuds[n.id];
+        if (!x || x.vide || !rn) return null;
+        return { niveau: alerteDe(n.id), texte: rn.p != null ? `${fmt(rn.p, 2)} bar` : `${fmt(x.q, 2)} l/s` };
+      }
+      if (n.type === "noeud" && n.finBoucle) {
+        const b = resultat.boucles.find(x => x.id === n.id);
+        if (!b) return { niveau: resultat.mode === "boucle" ? "moyenne" : null, texte: resultat.mode === "boucle" ? "fin de boucle hors calcul" : "" };
+        return { niveau: alerteDe(n.id), texte: `boucle ${fmt(b.debit * 1000, 0)} l/h, ${b.retour.replace(/,0$/, "")}` };
       }
       if (n.type === "groupe") {
         const b = resultat.boucles.find(x => x.id === n.id);
@@ -160,15 +183,22 @@
 
   function alerteDe(id) {
     if (!resultat) return null;
-    const a = resultat.alertes.filter(x => x.cible === id);
+    const a = [...resultat.alertes, ...(dist ? dist.alertes : [])].filter(x => x.cible === id);
     if (a.some(x => x.niveau === "haute")) return "haute";
     if (a.length) return "moyenne";
     return null;
   }
 
   /* ---------------- calcul */
+  // Appareils d'un groupe en abrégé, pour sa boîte du synoptique
+  function resumeAppareils(n) {
+    const parts = [];
+    for (const a of E.APPAREILS) { const nb = Number((n.appareils || {})[a.id]) || 0; if (nb) parts.push((nb > 1 ? nb + " " : "") + a.court); }
+    return parts.join(" ") || "aucun appareil";
+  }
   function recalculer(sauver = true) {
-    resultat = D.calculerReseau(entree());
+    dist = E.calculer(reseau);
+    resultat = D.calculerReseau(entree(reseau, dist));
     const c = calculerProduction();
     syn.dessiner();
     resultats();
@@ -209,8 +239,9 @@
     const base = `<span class="item-leg"><span class="trait-leg"></span>Aller</span>` +
       (reseau.parametres.mode === "boucle" ? `<span class="item-leg"><span class="trait-leg retour"></span>Retour</span>` : "") +
       (reseau.parametres.mode !== "tracage" ? `<span class="item-leg"><span class="trait-leg antenne"></span>Non maintenu</span>` : "");
-    if (affichage === "critique" || !resultat) {
-      leg.innerHTML = base + (reseau.parametres.mode === "boucle" ? `<span class="item-leg"><span class="pastille-leg" style="background:var(--moyenne)"></span>Circuit le plus défavorisé</span>` : "");
+    if (affichage === "critique" || affichage === "critiqueDist" || !resultat) {
+      const crit = affichage === "critiqueDist" ? (dist && dist.critique ? "Chemin jusqu'aux appareils les plus défavorisés" : "") : reseau.parametres.mode === "boucle" ? "Circuit le plus défavorisé" : "";
+      leg.innerHTML = base + (crit ? `<span class="item-leg"><span class="pastille-leg" style="background:var(--moyenne)"></span>${crit}</span>` : "");
       return null;
     }
     const vt = {};
@@ -225,6 +256,10 @@
     } else if (affichage === "temperature") {
       for (const t of reseau.troncons) if (T[t.id] && T[t.id].tOut != null) vt[t.id] = T[t.id].tOut;
       c = Synoptique.degrade(vt, v => fmt(v, 1) + " °C");
+    } else if (affichage === "debitDist" || affichage === "vitesseDist") {
+      const k = affichage === "debitDist" ? "q" : "v";
+      if (dist) for (const t of reseau.troncons) { const x = dist.troncons[t.id]; if (x && !x.vide && x[k] != null) vt[t.id] = x[k]; }
+      c = Synoptique.degrade(vt, v => k === "q" ? fmt(v, 2) + " l/s" : fmt(v, 2) + " m/s");
     } else if (affichage === "debit") {
       for (const t of reseau.troncons) if (T[t.id] && T[t.id].q != null) vt[t.id] = T[t.id].q * 1000;
       c = Synoptique.degrade(vt, v => fmt(v, 0) + " l/h");
@@ -232,10 +267,15 @@
       for (const t of reseau.troncons) if (T[t.id] && T[t.id].v != null) vt[t.id] = T[t.id].v;
       c = Synoptique.degrade(vt, v => fmt(v, 2) + " m/s");
     }
-    leg.innerHTML = c.barre ? `<span class="item-leg">${esc(c.barre[0])}<span class="barre-degrade" style="background:${Synoptique.DEGRADE}"></span>${esc(c.barre[1])}</span><span class="vide">de la plus faible à la plus forte valeur de l'aller</span>`
+    leg.innerHTML = c.barre ? `<span class="item-leg">${esc(c.barre[0])}<span class="barre-degrade" style="background:${Synoptique.DEGRADE}"></span>${esc(c.barre[1])}</span><span class="vide">de la plus faible à la plus forte valeur de l'aller${affichage.endsWith("Dist") ? ", en pointe de puisage" : ""}</span>`
       : c.legende.map(([coul, lib]) => `<span class="item-leg"><span class="pastille-leg" style="background:${coul}"></span>${esc(String(lib))}</span>`).join("") || `<span class="vide">Pas encore de résultat à afficher.</span>`;
     return { troncons: c.couleurs, noeuds: {} };
   }
+  $("bVoirCritiqueDist").addEventListener("click", () => {
+    if (affichage !== "critiqueDist") { $("affichage").value = "critiqueDist"; $("affichage").dispatchEvent(new Event("change")); }
+    if (dist && dist.critique) syn.sel = { type: "noeud", id: dist.critique.noeud };
+    panneau(); CHARTE.montrerOnglet("reseau"); syn.dessiner();
+  });
   $("bVoirCritique").addEventListener("click", () => {
     if (affichage !== "critique") { $("affichage").value = "critique"; $("affichage").dispatchEvent(new Event("change")); }
     if (resultat && resultat.circuitDefavorise) syn.sel = { type: "noeud", id: resultat.circuitDefavorise };
@@ -258,9 +298,11 @@
       chiffre(`${fmt(Object.values(r.troncons).reduce((s, x) => s + x.L, 0), 1)} m`, "réseau tracé") + chiffre(`${fmt(r.tMaintien, 0)} °C`, "température maintenue");
     else if (mode === "sans" && r.antennes.length) ch = chiffre(`${fmt(Math.max(...r.antennes.map(a => a.volume)), 2)} l`, "volume le plus élevé jusqu'à un puisage") +
       chiffre(String(r.antennes.length), "puisages ou bouts de ligne");
+    const dv = dist && dist.avecAppareils ? dist : null;
+    if (dv && dv.depart) ch = chiffre(`${fmt(dv.depart.q, 2)} l/s`, "débit de pointe au départ (distribution)") + ch;
     $("chiffres").innerHTML = ch;
 
-    const al = [...r.erreurs.map(t => ({ niveau: "haute", texte: t })), ...r.alertes];
+    const al = [...r.erreurs.map(t => ({ niveau: "haute", texte: t })), ...r.alertes, ...(dv ? [...dv.erreurs.map(t => ({ niveau: "haute", texte: t })), ...dv.alertes] : [])];
     $("alertes").innerHTML = al.length ? al.map(a => `<li class="${a.niveau}">${esc(a.texte)}${a.source ? ` <i>(${esc(a.source)})</i>` : ""}</li>`).join("")
       : (reseau.troncons.length ? `<li class="ok">Aucune alerte : températures, vitesses et calorifuges dans les limites des textes.</li>` : `<li class="moyenne">Tracez le réseau sur le synoptique, depuis la production.</li>`);
 
@@ -303,7 +345,7 @@
       const cl = alerteDe(t.id) || "";
       const iso = t.isolant ? libIsolant(t.isolant) : "défaut";
       h += `<tr class="clic ${choisi ? "choisi" : ""}" data-t="${esc(t.id)}"><td class="${cl}">${esc(t.id)}</td><td class="g">${esc(nomNoeud(t.de))} vers ${esc(nomNoeud(t.vers))}</td><td class="g">${ROLES[x.role]}</td>
-        <td>${fmt(x.L, 1)}</td><td class="g">${esc(D.MATERIAUX[x.mat].nom)} ${esc(x.tube)}${x.defaut ? " (défaut)" : ""}</td><td class="g">${x.role === "antenne" ? "" : esc(iso)}</td>
+        <td>${fmt(x.L, 1)}</td><td class="g">${esc(D.MATERIAUX[x.mat].nom)} ${esc(x.tube)}${x.defaut ? " (défaut)" : !t.tube && tubeDist(dist, t.id) ? " (distribution)" : ""}</td><td class="g">${x.role === "antenne" ? "" : esc(iso)}</td>
         <td>${x.ul != null ? fmt(x.ul, 3) : ""}</td><td>${x.ta != null ? fmt(x.ta, 0) : ""}</td><td>${x.tIn != null ? fmt(x.tIn, 1) : ""}</td><td>${x.tOut != null ? fmt(x.tOut, 1) : ""}</td>
         <td>${x.Q != null ? fmt(x.Q, 0) : ""}</td><td>${x.q != null ? fmt(x.q * 1000, 0) : ""}</td><td>${x.v != null ? fmt(x.v, 2) : ""}</td><td>${x.dp != null ? kPa(x.dp) : ""}</td></tr>`;
       if (x.retour) h += `<tr class="clic" data-t="${esc(t.id)}"><td class="retour-l">${esc(t.id)} retour</td><td class="g">${esc(nomNoeud(t.vers))} vers ${esc(nomNoeud(t.de))}</td><td class="g">retour du collecteur</td>
@@ -324,11 +366,58 @@
         return `<tr class="clic" data-t="${esc(a.troncons[a.troncons.length - 1])}"><td class="g">${esc(nomNoeud(a.depuis))}</td><td class="g">${esc(nomNoeud(a.fin))}</td><td class="g">${esc(a.troncons.join(", "))}</td><td>${fmt(a.longueur, 1)}</td><td>${fmt(a.volume, 2)}</td><td class="g ${ko3 || ko8 ? "haute" : ""}">${ctl}</td></tr>`;
       }).join("") + "</tbody>" : "";
 
-    $("hypotheses").innerHTML = hypotheses().map(t => `<li>${esc(t)}</li>`).join("");
+    resultatsDist();
+    $("hypotheses").innerHTML = [...(dv ? dv.hypotheses : []), ...hypotheses()].map(t => `<li>${esc(t)}</li>`).join("");
     alertesBouclage = al;
     schema(); rappelsPage(); comparaison(); circulateurExistant();
     resumer(al);
   }
+  /* Distribution : chiffres, groupes d'appareils, tronçons et chemin le plus défavorisé */
+  const nbApp = c => Object.values(c || {}).reduce((s, v) => s + v, 0);
+  const listeApp = (app, k) => E.APPAREILS.filter(a => Number((app || {})[a.id]) > 0).map(a => `${Number(app[a.id]) * (k || 1)} ${a.nom.toLowerCase()}`).join(", ");
+  function resultatsDist() {
+    const dv = dist && dist.avecAppareils ? dist : null;
+    $("blocDistribution").hidden = !dv;
+    if (!dv) return;
+    const p = reseau.parametres, d0 = dv.depart || {};
+    const t0 = reseau.troncons.find(t => t.de === (reseau.noeuds.find(n => n.type === "source") || {}).id && dv.troncons[t.id] && !dv.troncons[t.id].vide);
+    const x0 = t0 && dv.troncons[t0.id];
+    $("chiffresDist").innerHTML = chiffre(`${fmt(d0.q, 2)} l/s`, `débit de pointe au départ (${fmt(d0.q * 3.6, 2)} m³/h)`) +
+      chiffre(String(d0.x || 0), `appareils en eau chaude, y = ${fmt(d0.y, 3)}`) +
+      (x0 ? chiffre(esc(x0.tube || "-"), "premier tronçon") : "") +
+      (d0.pressionNecessaire != null ? chiffre(`${fmt(d0.pressionNecessaire, 2)} bar`, "pression nécessaire au départ") : "") +
+      (d0.pression != null && dv.critique ? chiffre(`${fmt(dv.critique.p, 2)} bar`, "au groupe le plus défavorisé") : "");
+    const groupes = reseau.noeuds.filter(n => estApp(n) && dv.noeuds[n.id]);
+    $("tabGroupes").innerHTML = `<thead><tr><th class="g">Groupe</th><th class="g">Niveau</th><th class="g">Appareils</th><th>Nombre</th><th>Débit (l/s)</th><th>Tube</th><th>ΔP depuis la production (kPa)</th><th>Dénivelé (m)</th><th>${p.distribution && p.distribution.pression !== "" ? "Pression (bar)" : "Pression nécessaire au départ (bar)"}</th></tr></thead><tbody>` +
+      groupes.map(n => {
+        const t = reseau.troncons.find(x => x.vers === n.id), x = t && dv.troncons[t.id], rn = dv.noeuds[n.id], cl = alerteDe(n.id) || "";
+        const choisi = syn.sel && syn.sel.type === "noeud" && syn.sel.id === n.id;
+        return `<tr class="clic ${choisi ? "choisi" : ""}" data-n="${esc(n.id)}"><td class="g ${cl}">${esc(n.nom || n.id)}${dv.critique && dv.critique.noeud === n.id ? " *" : ""}</td><td class="g">${esc((p.etages[n.etage] || {}).nom || "")}</td>` +
+          `<td class="g">${esc(listeApp(n.appareils)) || "aucun"}${n.chambre ? " (chambre)" : ""}</td><td>${Math.max(1, Number(n.nombre) || 1)}</td><td>${x && !x.vide ? fmt(x.q, 2) : "-"}</td><td class="g">${x && x.tube ? esc(x.tube) : "-"}</td>` +
+          `<td>${kPa(rn.dp)}</td><td>${fmt(rn.dz * 1e5 / 9810, 1)}</td><td>${rn.p != null ? fmt(rn.p, 2) : fmt(rn.besoin, 2)}</td></tr>`;
+      }).join("") + "</tbody>";
+    let h = `<thead><tr><th>Tronçon</th><th class="g">De, vers</th><th class="g">Emplacement</th><th>L (m)</th><th>Appareils</th><th>Σ débits (l/s)</th><th>y</th><th>Débit (l/s)</th><th class="g">Tube</th><th class="g">Règle</th><th>v (m/s)</th><th>J (Pa/m)</th><th>ΔP (kPa)</th></tr></thead><tbody>`;
+    for (const t of reseau.troncons) {
+      const x = dv.troncons[t.id];
+      if (!x || x.vide) continue;
+      const choisi = syn.sel && syn.sel.type === "troncon" && syn.sel.id === t.id, cl = alerteDe(t.id) || "";
+      h += `<tr class="clic ${choisi ? "choisi" : ""}" data-t="${esc(t.id)}"><td class="${cl}">${esc(t.id)}</td><td class="g">${esc(nomNoeud(t.de))} vers ${esc(nomNoeud(t.vers))}</td><td class="g">${x.emplacement}</td><td>${fmt(x.longueur, 1)}</td>` +
+        `<td>${x.x}</td><td>${fmt(x.somme, 2)}</td><td>${fmt(x.y, 3)}</td><td><b>${fmt(x.q, 2)}</b></td><td class="g">${x.tube ? esc(D.MATERIAUX[x.mat].nom + " " + x.tube) : "hors tableau"}</td><td class="g">${esc(x.regle || "")}</td>` +
+        `<td>${fmt(x.v, 2)}</td><td>${fmt(x.j, 0)}</td><td>${x.dp != null ? kPa(x.dp) : "-"}</td></tr>`;
+    }
+    $("tabDist").innerHTML = h + "</tbody>";
+    const c = dv.critique;
+    $("critiqueDist").innerHTML = !c ? "" : `<h3 style="margin-top:16px">Chemin jusqu'aux appareils les plus défavorisés : ${esc(nomNoeud(c.noeud))}</h3>
+      <dl class="det"><dt>Pertes linéaires</dt><dd>${fmt(c.lin * 100, 1)} kPa</dd><dt>Pertes singulières (${fmt(p.singulieres, 0)} %)</dt><dd>${fmt(c.sing * 100, 1)} kPa</dd>
+      <dt>Dénivelé depuis la production</dt><dd>${fmt(c.dz * 1e5 / 9810, 1)} m, soit ${fmt(c.dz, 2)} bar</dd><dt>Pression de service au puisage (§ 3.1, note 3)</dt><dd>3 m, soit ${fmt(E.P_PUISAGE_MIN, 2)} bar${reseau.noeuds.find(n => n.id === c.noeud).logement && p.usage === "habitation" ? " ; 1 bar à l'entrée d'un logement (§ 3.1)" : ""}</dd>
+      <dt><b>Pression nécessaire au départ de la production</b></dt><dd><b>${fmt(c.besoin, 2)} bar</b>${c.p != null ? `, pour ${fmt(dv.depart.pression, 2)} bar saisis (${fmt(c.p, 2)} bar à l'arrivée)` : ""}</dd></dl>`;
+  }
+  for (const tab of ["tabGroupes", "tabDist", "critiqueDist"]) $(tab).addEventListener("click", e => {
+    const tr = e.target.closest("tr[data-t], tr[data-n]");
+    if (!tr) return;
+    syn.selectionner(tr.dataset.t ? { type: "troncon", id: tr.dataset.t } : { type: "noeud", id: tr.dataset.n });
+    CHARTE.montrerOnglet("reseau");
+  });
   for (const tab of ["tabBoucles", "tabTroncons", "tabAntennes", "pompe"]) $(tab).addEventListener("click", e => {
     const tr = e.target.closest("tr[data-t], tr[data-n]");
     if (!tr) return;
@@ -517,7 +606,8 @@
     const p = reseau.parametres, r = resultat && resultat.troncons[t.id];
     const mat = t.materiau || p.materiau, M = D.MATERIAUX[mat];
     const tubeSel = M.tubes.find(c => c.tube === t.tube);
-    let tubes = `<option value="">Par défaut (${esc(D.tubeParDefaut(mat))})</option>` + M.tubes.map(c => `<option value="${esc(c.tube)}" ${t.tube === c.tube ? "selected" : ""}>${esc(c.tube)} (di ${fmt(c.di, 1)})</option>`).join("");
+    const td = tubeDist(dist, t.id);
+    let tubes = `<option value="">${td ? `Calculé par la distribution : ${esc(td)}` : `Par défaut (${esc(D.tubeParDefaut(mat))})`}</option>` + M.tubes.map(c => `<option value="${esc(c.tube)}" ${t.tube === c.tube ? "selected" : ""}>${esc(c.tube)} (di ${fmt(c.di, 1)})${td ? " imposé" : ""}</option>`).join("");
     let h = `<section class="sel-bloc"><h3>Tronçon ${esc(t.id)} <span class="sel-de">${esc(nomNoeud(t.de))} vers ${esc(nomNoeud(t.vers))}${r ? ", " + ROLES[r.role] : ""}</span></h3><div class="grid2">` +
       champ("Longueur (m)", `<input type="number" min="0" step="0.5" data-t="longueur" value="${t.longueur ?? ""}">`) +
       champ("Ambiance (°C)", `<input type="number" step="1" data-t="ta" value="${t.ta ?? ""}" placeholder="${fmt(p.ta, 0)} par défaut">`, "ambiance") +
@@ -532,7 +622,7 @@
         champ("Longueur (m)", `<input type="number" min="0" step="0.5" data-tr="longueur" value="${R.longueur ?? ""}" placeholder="${fmt(t.longueur, 1)}, comme l'aller">`, "retourCol") +
         champ("Diamètre", `<select data-tr="tube"><option value="">Calculé : ${esc(r.retour.tube)}</option>${cat.map(c => `<option value="${esc(c.tube)}" ${R.tube === c.tube ? "selected" : ""}>${esc(c.tube)} imposé</option>`).join("")}</select>`, "retourCol") + `</div>`;
     }
-    return h + `<div id="selRes"></div></section>`;
+    return h + `<div id="selRes"></div><div id="selResDist"></div></section>`;
   }
   function blocRetourBoucle(n) {
     const b = resultat && resultat.boucles.find(x => x.id === n.id), R = n.retour || {};
@@ -567,16 +657,24 @@
       const n = noeud(sel.id);
       if (!n) { syn.sel = null; return panneau(); }
       const nomEt = (reseau.parametres.etages[n.etage] || {}).nom || "";
-      const feuille = !reseau.troncons.some(t => t.de === n.id);
-      const titre = n.type === "source" ? "Production d'eau chaude" : n.type === "groupe" ? "Fin de boucle" : feuille && n.id !== "P" ? "Bout de ligne" : "Nœud";
+      const feuille = !reseau.troncons.some(t => t.de === n.id), p = reseau.parametres;
+      const app = estApp(n), finBox = n.type === "groupe" && !n.appareils;
+      const titre = n.type === "source" ? "Production d'eau chaude" : finBox || n.finBoucle ? "Fin de boucle" : app ? (n.seul ? "Appareil seul" : "Groupe d'appareils") : feuille && n.id !== "P" ? "Bout de ligne" : "Nœud";
       let h = ALERTES + `<section class="sel-bloc"><h3>${titre} <span class="sel-de">${esc(nomEt)}</span></h3><div class="grid2">` +
         champ("Nom", `<input type="text" data-n="nom" value="${esc(n.nom || "")}">`, null, n.type !== "groupe");
-      if (n.type === "groupe") h += champ("Type", `<select data-n="type"><option value="groupe" selected>Fin de boucle</option><option value="noeud">Nœud</option></select>`);
+      if (finBox) h += champ("Type", `<select data-n="type"><option value="groupe" selected>Fin de boucle</option><option value="noeud">Nœud</option></select>`);
+      if (app) h += champ("Type", `<select data-n="type"><option value="groupe" selected>Appareils</option><option value="noeud">Nœud</option></select>`) +
+        champ("Hauteur (m)", `<input type="number" step="0.1" data-n="hauteur" value="${n.hauteur || 0}">`, "hauteur") +
+        (n.seul ? "" : champ("Nombre", `<input type="number" min="1" step="1" data-n="nombre" value="${n.nombre || 1}">`, "nombre"));
       h += `</div>`;
-      if (n.type === "noeud" && feuille && reseau.parametres.mode === "boucle") h += `<p class="hint">Bout de ligne : une antenne non maintenue s'il reste tel quel, ou la fin d'une boucle par le bouton "Fin de boucle".</p>`;
+      if (app && !n.seul && p.usage === "habitation") h += `<label class="case" style="margin-top:12px"><input type="checkbox" data-c="logement" ${n.logement ? "checked" : ""}> <span data-aide="logement">Entrée de logement</span></label>`;
+      if (app && p.usage === "sante") h += `<label class="case" style="margin-top:12px"><input type="checkbox" data-c="chambre" ${n.chambre ? "checked" : ""}> <span data-aide="chambre">Chambre d'hôpital</span></label>`;
+      if (n.type === "noeud" && p.mode === "boucle") h += `<label class="case" style="margin-top:12px"><input type="checkbox" data-c="finBoucle" ${n.finBoucle ? "checked" : ""}> <span data-aide="finNoeud">Fin de boucle : le retour part de ce nœud</span></label>`;
+      if (n.type === "noeud" && feuille && p.mode === "boucle" && !n.finBoucle) h += `<p class="hint">Bout de ligne : une antenne non maintenue s'il reste tel quel, la fin d'une boucle par le bouton "Fin de boucle", ou des appareils par les boutons "Appareils" et "Appareil seul".</p>`;
       if (n.type === "source") h += `<p class="hint">Température de départ, chute de calcul et pertes de charge de la production : onglet Projet et hypothèses.</p><div id="selResSource"></div>`;
       h += `</section>`;
-      if (n.type === "groupe") h += reseau.parametres.mode === "boucle" ? blocRetourBoucle(n) : `<section class="sel-bloc"><p class="hint">Une fin de boucle ne compte qu'en réseau bouclé (onglet Projet et hypothèses).</p></section>`;
+      if (app) h += blocAppareils(n);
+      if (finBox || n.finBoucle) h += p.mode === "boucle" ? blocRetourBoucle(n) : `<section class="sel-bloc"><p class="hint">Une fin de boucle ne compte qu'en réseau bouclé (onglet Projet et hypothèses).</p></section>`;
       const t = reseau.troncons.find(x => x.vers === n.id);
       if (t) h += blocTroncon(t);
       if (n.type !== "source") h += `<button type="button" class="btn sec petit danger" data-action="supprimer" data-ico="corbeille">Supprimer</button>`;
@@ -584,11 +682,21 @@
       el.querySelectorAll("[data-n]").forEach(inp => inp.addEventListener(inp.tagName === "SELECT" ? "change" : "input", () => {
         const k = inp.dataset.n;
         if (k === "type") {
-          if (inp.value === "noeud") { if (syn.transformer(n.id, "noeud")) { delete n.seul; panneauGarde(); } }
+          if (inp.value === "noeud") { if (syn.transformer(n.id, "noeud")) { for (const x of ["seul", "appareils", "nombre", "logement", "chambre"]) delete n[x]; recalculer(); panneauGarde(); } }
           return;
         }
-        n[k] = inp.value; recalculer();
+        if (k === "nombre") n.nombre = Math.max(1, Math.round(Number(inp.value) || 1));
+        else if (k === "hauteur") n.hauteur = Number(inp.value) || 0;
+        else n[k] = inp.value;
+        recalculer();
       }));
+      el.querySelectorAll("[data-c]").forEach(inp => inp.addEventListener("change", () => {
+        const k = inp.dataset.c;
+        if (inp.checked) n[k] = true; else delete n[k];
+        if (k === "finBoucle" && inp.checked) { n.retour = n.retour || {}; if (!n.nom) n.nom = "Boucle " + reseau.noeuds.filter(estFin).length; }
+        recalculer(); panneauGarde();
+      }));
+      lierAppareils(el, n);
       el.querySelectorAll("[data-r]").forEach(inp => inp.addEventListener(inp.tagName === "SELECT" ? "change" : "input", () => {
         const k = inp.dataset.r;
         n.retour = n.retour || {};
@@ -639,7 +747,7 @@
     const ul = $("selAlertes");
     if (ul) {
       const ids = new Set([syn.sel.id, t && t.id].filter(Boolean));
-      const al = r.alertes.filter(a => ids.has(a.cible));
+      const al = [...r.alertes, ...(dist ? dist.alertes : [])].filter(a => ids.has(a.cible));
       ul.innerHTML = al.map(a => `<li class="${a.niveau}">${esc(a.texte)} <i>(${esc(a.source)})</i></li>`).join("");
       ul.hidden = !al.length;
     }
@@ -657,6 +765,15 @@
         div.innerHTML = det(l);
       }
     }
+    const dd = $("selResDist"), xd = t && dist && dist.troncons[t.id];
+    if (dd) dd.innerHTML = !xd || xd.vide ? "" : `<h3 style="margin-top:12px">Distribution, en pointe</h3>` + det([
+      ["Appareils en aval", `${xd.x}${xd.nTous ? ` dont ${xd.nTous} lavabos et douches à plein débit` : ""}`],
+      ["Somme des débits", `${fmt(xd.somme, 2)} l/s`], ["Simultanéité y", fmt(xd.y, 3)],
+      ...(xd.individuel ? [["Somme des coefficients", fmt(xd.sommeCoef, 1)]] : []),
+      ["Débit de calcul", `<b>${fmt(xd.q, 2)} l/s</b>`],
+      ["Tube", xd.tube ? `<b>${esc(xd.tube)}</b> (di ${fmt(xd.di, 1)} mm), ${esc(xd.regle)}` : "hors tableau"],
+      ["Vitesse", `${fmt(xd.v, 2)} m/s (${xd.emplacement}, ${fmt(xd.vCalc, 1)} m/s visés)`],
+      ["Perte de charge", `${fmt(xd.j, 0)} Pa/m, ${kPa(xd.dp)} kPa sur le tronçon`]]);
     const db = $("selResBoucle");
     if (db) {
       const b = r.boucles.find(x => x.id === syn.sel.id);
@@ -684,6 +801,8 @@
     $("pExistant").checked = !!p.existant; $("pERP").checked = !!p.erp;
     $("pCircQ").value = (p.circExistant || {}).debit || ""; $("pCircH").value = (p.circExistant || {}).hmt || "";
     $("pMateriau").innerHTML = grilleMat(p.materiau, false);
+    $("pDistP").value = p.distribution.pression ?? ""; $("pDistPs").value = p.distribution.pressionStatique ?? "";
+    $("pTous").checked = p.distribution.tousSimultanes != null ? !!p.distribution.tousSimultanes : E.USAGES_TOUS.includes(p.usage);
     isolantParDefaut();
     visibilite();
     niveaux();
@@ -713,7 +832,22 @@
     recalculer(); panneau();
   });
   $("pExistant").addEventListener("change", e => { reseau.parametres.existant = e.target.checked; recalculer(); });
-  $("pUsage").addEventListener("change", e => { reseau.parametres.erp = erpParDefaut(e.target.value); $("pERP").checked = reseau.parametres.erp; rappelsPage(); memoriser(); });
+  $("pUsage").addEventListener("change", e => {
+    reseau.parametres.erp = erpParDefaut(e.target.value); $("pERP").checked = reseau.parametres.erp;
+    const d = reseau.parametres.distribution;
+    $("pTous").checked = d.tousSimultanes != null ? !!d.tousSimultanes : E.USAGES_TOUS.includes(e.target.value);
+    rappelsPage(); memoriser();
+  });
+  for (const [id, k] of [["pDistP", "pression"], ["pDistPs", "pressionStatique"]]) $(id).addEventListener("input", e => {
+    reseau.parametres.distribution[k] = e.target.value === "" ? "" : Number(e.target.value);
+    recalculer(); panneauGarde();
+  });
+  $("pTous").addEventListener("change", e => {
+    const d = reseau.parametres.distribution;
+    // la case revient au choix par défaut quand elle rejoint celui du type de bâtiment
+    d.tousSimultanes = e.target.checked === E.USAGES_TOUS.includes(reseau.parametres.usage) ? null : e.target.checked;
+    recalculer();
+  });
   $("pERP").addEventListener("change", e => { reseau.parametres.erp = e.target.checked; rappelsPage(); memoriser(); });
   for (const [id, k] of [["pCircQ", "debit"], ["pCircH", "hmt"]]) $(id).addEventListener("input", e => {
     reseau.parametres.circExistant = Object.assign({ debit: "", hmt: "" }, reseau.parametres.circExistant, { [k]: e.target.value === "" ? "" : Number(e.target.value) });
@@ -743,14 +877,175 @@
     et.pop(); niveaux(); recalculer(); syn.cadrer();
   });
 
-  /* ---------------- fin de boucle */
+  /* ---------------- fin de boucle : boîte en bout de ligne, ou marque sur un nœud qui alimente
+     encore des appareils (la suite est alors en antenne) */
   $("bFin").addEventListener("click", () => {
-    if (!syn.possibles().seul.ok) return;   // le synoptique a déjà dit pourquoi
-    const n = noeud(syn.sel.id);
-    n.seul = true;
-    if (!syn.transformer(n.id, "groupe")) { delete n.seul; return; }
+    const n = syn.sel && syn.sel.type === "noeud" ? noeud(syn.sel.id) : null;
+    if (!n || n.type !== "noeud") {
+      message(!n ? "Sélectionnez le nœud où finit la boucle : son retour part de là." : n.type === "source" ? "La production reste telle quelle." : estApp(n) ? "Un groupe d'appareils est en bout de ligne : marquez la fin de boucle sur le nœud qui l'alimente." : "C'est déjà une fin de boucle.");
+      return;
+    }
+    if (n.finBoucle) { message("Ce nœud est déjà une fin de boucle : la case du panneau la retire."); return; }
+    if (!reseau.troncons.some(t => t.de === n.id)) {
+      n.seul = true;
+      if (!syn.transformer(n.id, "groupe")) { delete n.seul; return; }
+    } else {
+      n.finBoucle = true; n.retour = n.retour || {};
+      if (!n.nom) n.nom = "Boucle " + reseau.noeuds.filter(estFin).length;
+      recalculer();
+    }
     panneauGarde();
   });
+  $("bSeul").addEventListener("click", () => {
+    if (!syn.possibles().seul.ok) return;   // le synoptique a déjà dit pourquoi
+    const n = noeud(syn.sel.id);
+    n.seul = true; n.appareils = { lavabo: 1 };
+    if (!syn.transformer(n.id, "groupe")) { delete n.seul; delete n.appareils; return; }
+    ouvrirBibli(n);
+  });
+
+  /* Appareils d'un groupe : compteurs moins / plus, et la bibliothèque */
+  function blocAppareils(n) {
+    if (n.seul) {
+      const a = E.APPAREILS.find(x => Number((n.appareils || {})[x.id]) > 0);
+      return `<section class="sel-bloc"><h3>Appareil</h3>` + (a ? `<div class="app-ligne"><span class="app-ico">${APPAREILS_SVG.svg(a.id, 26)}</span><span class="app-nom">${esc(a.nom)}<br><span class="hint">${fmt(a.q, 2)} l/s, tableau 1</span></span></div>` : `<p class="hint">Aucun appareil d'eau chaude choisi.</p>`) +
+        `<button type="button" class="btn sec petit app-ajout" data-bibli data-ico="echange">Changer d'appareil</button></section>`;
+    }
+    const app = n.appareils || {};
+    const presents = E.APPAREILS.filter(a => Number(app[a.id]) > 0), total = presents.reduce((s, a) => s + Number(app[a.id]), 0);
+    const autres = Object.keys(app).filter(id => !E.APP[id] && Number(app[id]) > 0);
+    return `<section class="sel-bloc"><h3>Appareils en eau chaude <span class="sel-de">${total} ${n.nombre > 1 ? "par unité" : "en tout"}</span></h3>` +
+      (presents.length ? `<div class="app-liste">` + presents.map(a =>
+        `<div class="app-ligne"><span class="app-ico">${APPAREILS_SVG.svg(a.id, 22)}</span><span class="app-nom" title="${fmt(a.q, 2)} l/s (tableau 1)">${esc(a.nom)}</span><span class="compteur">` +
+        `<button type="button" data-pas="-1" data-id="${a.id}" aria-label="Un ${esc(a.nom)} de moins" data-ico="moins" data-ico-taille="14"></button>` +
+        `<input type="number" min="0" step="1" data-app="${a.id}" value="${Number(app[a.id])}" aria-label="${esc(a.nom)}">` +
+        `<button type="button" data-pas="1" data-id="${a.id}" aria-label="Un ${esc(a.nom)} de plus" data-ico="plus" data-ico-taille="14"></button></span></div>`).join("") + `</div>`
+        : `<p class="hint" style="margin:0">Aucun appareil d'eau chaude pour l'instant.</p>`) +
+      (autres.length ? `<p class="hint">Hors du catalogue de l'eau chaude, ignorés : ${esc(autres.map(id => E.EAU_FROIDE_SEULE[id] || id).join(", "))}.</p>` : "") +
+      `<button type="button" class="btn sec petit app-ajout" data-bibli data-ico="plus">Ajouter un appareil</button></section>`;
+  }
+  function lierAppareils(el, n) {
+    el.querySelectorAll("[data-app]").forEach(inp => inp.addEventListener("input", () => {
+      n.appareils = n.appareils || {};
+      n.appareils[inp.dataset.app] = Math.max(0, Math.round(Number(inp.value) || 0));
+      recalculer();
+    }));
+    el.querySelectorAll("[data-app]").forEach(inp => inp.addEventListener("change", () => { if (!n.appareils[inp.dataset.app]) panneauGarde(); }));
+    el.querySelectorAll("[data-pas]").forEach(b => b.addEventListener("click", () => {
+      n.appareils = n.appareils || {};
+      const id = b.dataset.id;
+      n.appareils[id] = Math.max(0, (Number(n.appareils[id]) || 0) + Number(b.dataset.pas));
+      recalculer(); panneauGarde();
+      const nb = $("panneau").querySelector(`[data-pas="${b.dataset.pas}"][data-id="${id}"]`) || $("panneau").querySelector(`[data-id="${id}"]`);
+      if (nb) nb.focus();
+    }));
+    const bb = el.querySelector("[data-bibli]");
+    if (bb) bb.addEventListener("click", () => ouvrirBibli(n));
+  }
+  let bibliNoeud = null;
+  function ouvrirBibli(n) {
+    bibliNoeud = n;
+    for (const c of $("dlgAppareilsTitre").childNodes) if (c.nodeType === 3 && c.textContent.trim()) c.textContent = n.seul ? "Choisir " : "Appareils de ";
+    $("bibliAide").textContent = (n.seul ? "Un clic sur un appareil le choisit et ferme la fenêtre." : "Un clic sur un appareil l'ajoute ; le petit bouton moins en retire un. Le calcul suit en direct.") +
+      " Débits du tableau 1 du NF DTU 60.11 P1-1, valables en eau chaude (note 2). WC et urinoirs, en eau froide seule, n'y sont pas ; machines et postes d'eau seulement s'ils reçoivent l'eau chaude.";
+    rendreBibli();
+    $("dlgAppareils").showModal();
+  }
+  function rendreBibli() {
+    const n = bibliNoeud, app = n.appareils || {};
+    $("bibliCible").textContent = n.seul ? "l'appareil" : n.nom || n.id;
+    $("bibliCorps").innerHTML = APPAREILS_SVG.FAMILLES.map(([fam, ids]) => {
+      const as = ids.map(id => E.APP[id]).filter(Boolean);
+      if (!as.length) return "";
+      return `<section class="stats-groupe"><h3>${esc(fam)}</h3><div class="bibli-grille">` + as.map(a => {
+        const v = Number(app[a.id]) || 0;
+        return `<div class="app-carte${v ? " pris" : ""}">
+          <button type="button" class="app-choix" data-plus-bibli="${a.id}" title="Ajouter : ${esc(a.nom)}">
+            <span class="app-ico">${APPAREILS_SVG.rendu(a.id, 120, 100)}</span><span class="app-carte-nom">${esc(a.nom)}</span>
+            <span class="app-carte-det">${fmt(a.q, 2)} l/s${a.ecs === "option" ? ", s'il reçoit l'eau chaude" : ""}</span></button>
+          ${v ? `<span class="app-nb" aria-label="${v} dans ce groupe">${v}</span><button type="button" class="app-moins" data-moins-bibli="${a.id}" aria-label="Un ${esc(a.nom)} de moins" title="En retirer un">${CHARTE.ico("moins", 12)}</button>` : ""}
+        </div>`;
+      }).join("") + `</div></section>`;
+    }).join("");
+  }
+  function pasBibli(id, pas) {
+    const n = bibliNoeud;
+    n.appareils = n.appareils || {};
+    n.appareils[id] = Math.max(0, (Number(n.appareils[id]) || 0) + pas);
+    recalculer(); rendreBibli(); panneauGarde();
+    const b = $("bibliCorps").querySelector(`[data-plus-bibli="${id}"]`); if (b) b.focus();
+  }
+  $("bibliCorps").addEventListener("click", e => {
+    const pl = e.target.closest("[data-plus-bibli]"), m = e.target.closest("[data-moins-bibli]");
+    const n = bibliNoeud;
+    if (pl && n && n.seul) {
+      // appareil seul : l'appareil choisi remplace le précédent, son nom suit s'il n'a pas été changé
+      const avant = E.APPAREILS.find(x => Number((n.appareils || {})[x.id]) > 0), a = E.APP[pl.dataset.plusBibli];
+      if (!n.nom || (avant && n.nom === avant.nom)) n.nom = a.nom;
+      n.appareils = { [a.id]: 1 };
+      $("dlgAppareils").close(); recalculer(); panneauGarde(); return;
+    }
+    if (pl) pasBibli(pl.dataset.plusBibli, 1); else if (m) pasBibli(m.dataset.moinsBibli, -1);
+  });
+  $("btnBibliFermer").addEventListener("click", () => $("dlgAppareils").close());
+  $("btnBibliFin").addEventListener("click", () => $("dlgAppareils").close());
+
+  /* ---------------- reprise d'un réseau de la Calculette Eau froide : niveaux, appareils, tracé.
+     Les appareils en eau froide seule ne sont pas repris ; machines et postes d'eau se cochent. */
+  let repriseLue = null;
+  const lireEauFroide = j => j && Array.isArray(j.noeuds) && Array.isArray(j.troncons) ? j : j && j.reseau && Array.isArray(j.reseau.noeuds) ? j.reseau : null;
+  function reprendreEauFroide(ef, garder) {
+    const x = E.repriseEauFroide(ef, garder);
+    const sansPos = x.reseau.noeuds.some(n => n.x == null || n.y == null || !isFinite(Number(n.x)) || !isFinite(Number(n.y)));
+    reseau.noeuds = x.reseau.noeuds; reseau.troncons = x.reseau.troncons;
+    if (x.reseau.parametres.etages.length) reseau.parametres.etages = x.reseau.parametres.etages;
+    reseau.parametres.materiau = x.reseau.parametres.materiau;
+    if (!reseau.projet && x.reseau.projet) reseau.projet = x.reseau.projet;
+    if (sansPos) syn.disposer(); else { reseau.trace = ef.trace; syn.normaliser(); }
+    syn.sel = { type: "noeud", id: (reseau.noeuds.find(n => n.type === "source") || {}).id };
+    cacheComparaison.clear();
+    parametres(); recalculer(); panneau();
+    return x;
+  }
+  $("bRepriseEF").addEventListener("click", () => $("fichierEF").click());
+  $("fichierEF").addEventListener("change", async e => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    let j;
+    try { j = JSON.parse(await f.text()); } catch (err) { message("Ce fichier n'est pas un fichier JSON lisible."); return; }
+    if (j && (Array.isArray(j.scenarios) || j.production)) { message("C'est un projet de la calculette ECS : l'ouvrir par le bouton Ouvrir."); return; }
+    const ef = lireEauFroide(j);
+    if (!ef) { message("Ce fichier n'est pas un réseau de la Calculette Eau froide."); return; }
+    repriseLue = ef;
+    const compte = {};
+    for (const n of ef.noeuds) if (n.type === "groupe") for (const [id, v] of Object.entries(n.appareils || {})) {
+      const nb = Math.max(0, Math.round(Number(v) || 0)) * Math.max(1, Math.round(Number(n.nombre) || 1));
+      if (nb) compte[id] = (compte[id] || 0) + nb;
+    }
+    // nom en minuscule dans la phrase, sauf un sigle (WC)
+    const lib = id => { const t = E.APP[id] ? E.APP[id].nom : E.EAU_FROIDE_SEULE[id] || id; return /^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1); };
+    const oui = Object.keys(compte).filter(id => E.APP[id] && E.APP[id].ecs === "oui"), opt = Object.keys(compte).filter(id => E.APP[id] && E.APP[id].ecs === "option"),
+      non = Object.keys(compte).filter(id => !E.APP[id]);
+    const nbG = ef.noeuds.filter(n => n.type === "groupe").length, et = ((ef.parametres || {}).etages || []).length;
+    $("repriseCorps").innerHTML = `<p style="margin-top:0"><b>${esc(ef.projet || f.name)}</b> : ${et} niveau${et > 1 ? "x" : ""}, ${nbG} groupe${nbG > 1 ? "s" : ""} d'appareils, ${ef.troncons.length} tronçons.</p>` +
+      `<p class="hint">Le tracé et les appareils remplacent le réseau du scénario affiché${reseau.troncons.length ? " (" + reseau.troncons.length + " tronçons aujourd'hui)" : ""} ; besoins, production et hypothèses restent. Le point de livraison devient la production d'eau chaude ; le fichier lu n'est pas modifié.</p>` +
+      (oui.length ? `<h3>Repris en eau chaude</h3><p>${oui.map(id => `${compte[id]} ${esc(lib(id))}`).join(", ")}.</p>` : "") +
+      (opt.length ? `<h3>À reprendre s'ils reçoivent l'eau chaude</h3><div class="reprise-liste">${opt.map(id => `<label class="case"><input type="checkbox" data-garder="${id}"> ${compte[id]} ${esc(lib(id))}</label>`).join("")}</div><p class="hint">Le plus souvent en eau froide seule : non repris sauf case cochée.</p>` : "") +
+      (non.length ? `<h3>Eau froide seule, non repris</h3><p>${non.map(id => `${compte[id]} ${esc(lib(id))}`).join(", ")}. Un groupe qui n'a plus d'appareil disparaît, avec le tronçon qui ne menait qu'à lui.</p>` : "");
+    $("dlgReprise").showModal();
+  });
+  $("btnRepriseOk").addEventListener("click", () => {
+    const garder = {};
+    $("repriseCorps").querySelectorAll("[data-garder]").forEach(c => { if (c.checked) garder[c.dataset.garder] = true; });
+    $("dlgReprise").close();
+    try {
+      const x = reprendreEauFroide(repriseLue, garder);
+      const nbR = Object.values(x.retires).reduce((s, v) => s + v, 0);
+      CHARTE.montrerOnglet("reseau"); syn.cadrer();
+      message(`Réseau repris : ${reseau.noeuds.filter(estApp).length} groupes d'appareils, ${reseau.troncons.length} tronçons.` + (nbR ? ` ${nbR} appareil${nbR > 1 ? "s" : ""} en eau froide seule non repris${x.groupesRetires.length ? `, ${x.groupesRetires.length} groupe${x.groupesRetires.length > 1 ? "s" : ""} retiré${x.groupesRetires.length > 1 ? "s" : ""}` : ""}.` : "") + (reseau.parametres.mode === "boucle" ? " Marquez la fin de chaque boucle." : ""));
+    } catch (err) { message(err.message); }
+  });
+  for (const id of ["btnRepriseAnnuler", "btnRepriseFermer"]) $(id).addEventListener("click", () => $("dlgReprise").close());
 
   /* ---------------- fichiers */
   $("bCadrer").addEventListener("click", () => syn.cadrer());
@@ -795,25 +1090,29 @@
   }
   function noteECS() {
     const r = resultat, p = reseau.parametres, a = etat.affaire, m = r.mode, pr = reseau.production;
-    const avecProd = pr.postes.length > 0, avecReseau = reseau.troncons.length > 0;
-    const n = new NoteB27(a, avecProd ? (avecReseau ? "Production et maintien en température de l'eau chaude sanitaire" : "Production d'eau chaude sanitaire") : "Maintien en température de l'eau chaude sanitaire", avecProd ? "ECS" : "bouclage ECS");
+    const avecProd = pr.postes.length > 0, avecReseau = reseau.troncons.length > 0, dv = avecReseau && dist && dist.avecAppareils ? dist : null;
+    const n = new NoteB27(a, avecProd ? (avecReseau ? (dv ? "Production, distribution et maintien en température de l'eau chaude sanitaire" : "Production et maintien en température de l'eau chaude sanitaire") : "Production d'eau chaude sanitaire")
+      : dv ? "Distribution et maintien en température de l'eau chaude sanitaire" : "Maintien en température de l'eau chaude sanitaire", avecProd ? "ECS" : dv ? "distribution ECS" : "bouclage ECS");
     const boucle = m === "boucle" && r.boucles.length > 0;
     n.titre1("Objet");
     const objet = [];
     if (avecProd) objet.push(`La présente note détermine les besoins journaliers d'eau chaude sanitaire de l'opération et dimensionne sa production (${pr.type === "instantanee" ? "puissance d'une production sans stockage" : "couple volume de stockage et puissance du générateur"}) selon la NF EN 12831-3.`);
-    if (avecReseau) objet.push(m === "boucle" ? `${avecProd ? "Elle" : "La présente note"} dimensionne le réseau bouclé d'eau chaude sanitaire de l'opération : pertes thermiques, débits de bouclage, diamètres des retours, températures, pertes de charge, circulateur et équilibrage des boucles.`
-      : m === "tracage" ? `${avecProd ? "Elle" : "La présente note"} dimensionne le maintien en température de l'eau chaude sanitaire de l'opération par ruban chauffant : pertes thermiques de l'aller et puissance à compenser.`
-      : `${avecProd ? "Elle" : "La présente note"} vérifie que la distribution d'eau chaude sanitaire de l'opération peut se passer de maintien en température.`);
+    if (dv) objet.push(`${avecProd ? "Elle" : "La présente note"} dimensionne la distribution d'eau chaude sanitaire, de la production aux appareils : débits de pointe, diamètres et pertes de charge selon le NF DTU 60.11 P1-1.`);
+    if (avecReseau) objet.push(m === "boucle" ? `${avecProd || dv ? "Elle" : "La présente note"} dimensionne le réseau bouclé d'eau chaude sanitaire de l'opération : pertes thermiques, débits de bouclage, diamètres des retours, températures, pertes de charge, circulateur et équilibrage des boucles.`
+      : m === "tracage" ? `${avecProd || dv ? "Elle" : "La présente note"} dimensionne le maintien en température de l'eau chaude sanitaire de l'opération par ruban chauffant : pertes thermiques de l'aller et puissance à compenser.`
+      : `${avecProd || dv ? "Elle" : "La présente note"} vérifie que la distribution d'eau chaude sanitaire de l'opération peut se passer de maintien en température.`);
     n.para(objet.join(" "));
     const cp = avecProd ? P.conclusion(prod, pr) : null;
     if (avecProd && !avecReseau) { if (prod.retenu && prod.retenu.puissance != null) n.chiffresCles([[fmt(prod.retenu.volume), "l", "stockage"], [fmt(prod.retenu.puissance, 1), "kW", "puissance du générateur"], [fmt(prod.besoinJour, 1), "kWh/j", "besoin journalier"]]); }
     else if (boucle) n.chiffresCles([[fmt(r.debitTotal, 2), "m³/h", "débit du circulateur"], [fmt(r.hmtPa / 1000, 1), "kPa", "hauteur manométrique"], [fmt(r.pertes, 0), "W", "pertes thermiques du réseau"], [fmt(r.pointFroid.t, 1), "°C", "point le plus froid"]]);
     else if (m === "tracage") n.chiffresCles([[fmt(r.pertes, 0), "W", "puissance de ruban"], [fmt(r.tMaintien, 0), "°C", "température maintenue"]]);
+    else if (dv && dv.depart) n.chiffresCles([[fmt(dv.depart.q, 2), "l/s", "débit de pointe au départ"], [String(dv.depart.x), "", "appareils en eau chaude"], ...(dv.depart.pressionNecessaire != null ? [[fmt(dv.depart.pressionNecessaire, 2), "bar", "pression nécessaire au départ"]] : [])]);
 
     n.titre1("Hypothèses et méthode");
     n.titre2("Textes de référence");
     const textes = [];
     if (avecProd) textes.push("NF EN 12831-3 (juillet 2017) : besoins en eau chaude sanitaire et dimensionnement de la production, par les courbes cumulées des besoins et de la fourniture ; annexe B informative, appliquée faute d'annexe nationale.");
+    if (dv) textes.push("NF DTU 60.11 P1-1 (août 2013), § 3.1 et § 3.2 : méthode générale de dimensionnement des canalisations d'eau froide et chaude sanitaire ; débits minimaux des appareils (tableau 1, valables en eau chaude, note 2), coefficient de simultanéité (§ 3.2.2, figure 4), diamètres des installations individuelles (tableau 2, figure 1), vitesses (§ 3.1), pertes de charge de l'eau chaude (§ 3.2.1.3) ; domaine : bâtiments d'habitation et de bureaux (§ 1).");
     if (avecReseau && m !== "sans") textes.push("NF DTU 60.11 P1-2 (août 2013) : conception et dimensionnement des réseaux bouclés et tracés d'eau chaude sanitaire ; domaine : bâtiments d'habitation et de bureaux (§ 1).");
     textes.push("Arrêté du 23 juin 1978 modifié, art. 36 : 50 °C au moins en tout point d'une distribution dont le volume dépasse 3 litres, hors tubes finaux de 3 litres au plus ; stockage de 400 litres ou plus à 55 °C au moins en sortie ou élévation quotidienne de température.");
     if (avecReseau) textes.push("NF EN 806-2 (novembre 2005), § 9.2.1 : écart de 5 K au plus entre aller et retour au chauffe-eau.",
@@ -823,7 +1122,9 @@
       "NF DTU 60.11 P1-1 (août 2013), tableaux 4 à 11 : diamètres des tubes.");
     if (avecReseau && p.existant) textes.push("Arrêté du 3 mai 2007 modifié, art. 22 : canalisations hors volume chauffé, classe 3 au moins en travaux sur l'existant.");
     n.puces(textes);
-    if (avecReseau && !["habitation", "bureaux"].includes(p.usage) && m !== "sans") n.encadre("Le bâtiment sort du domaine du NF DTU 60.11 P1-2 (habitation et bureaux, § 1) : la méthode est appliquée par extension.", "Domaine", "info");
+    if (avecReseau && !["habitation", "bureaux"].includes(p.usage) && (m !== "sans" || dv)) n.encadre(dv
+      ? `Le bâtiment sort du domaine du NF DTU 60.11 P1-1${m !== "sans" ? " et P1-2" : ""} (habitation et bureaux, § 1), et la méthode générale du P1-1 ne vise pas les établissements de santé, hôtels, écoles, internats, stades, casernes et gymnases (§ 3.1, note 4) : les méthodes sont appliquées par extension.`
+      : "Le bâtiment sort du domaine du NF DTU 60.11 P1-2 (habitation et bureaux, § 1) : la méthode est appliquée par extension.", "Domaine", "info");
     if (avecReseau) {
     n.titre2(avecProd ? "Données d'entrée du réseau" : "Données d'entrée");
     const d = [["Mode de maintien en température", MODES[m], "choix du projet"], ["Température de départ de la production", fmt(p.tDepart, 0) + " °C", "choix du projet"]];
@@ -834,10 +1135,16 @@
     if (m === "boucle") d.push(["Pertes de charge singulières", fmt(p.singulieres, 0) + " % des pertes linéaires", "environ 10 % (§ 5.4.9)"],
       ["Perte de charge de la production", fmt(Number(p.pdcGenerateur) || 0, 1) + " kPa", "donnée du fabricant"], ["Organes du circuit", fmt(Number(p.pdcSingulieres) || 0, 1) + " kPa", "donnée du fabricant"]);
     d.push(["Type de bâtiment", USAGES[p.usage] + (p.erp ? ", établissement recevant du public" : ""), "programme"]);
+    if (dv) {
+      const pd = p.distribution;
+      d.push(["Pression au départ de la production, en pointe", pd.pression !== "" ? fmt(pd.pression, 2) + " bar" : "non donnée", pd.pression !== "" ? "donnée du projet" : "pression nécessaire calculée"]);
+      if (pd.pressionStatique !== "") d.push(["Pression statique au départ", fmt(pd.pressionStatique, 2) + " bar", "donnée du projet"]);
+      d.push(["Lavabos et douches tous en même temps", dv.depart.tous ? "oui" : "non", "§ 3.2.2, note 1"]);
+    }
     n.tableau(["Donnée", "Valeur", "Origine"], d, { largeurs: [42, 26, 32] });
     }
     n.titre2("Méthode");
-    n.puces([...(avecProd ? P.hypotheses(prod, pr) : []), ...(avecReseau ? hypotheses() : [])].map(NB.remis));
+    n.puces([...(avecProd ? P.hypotheses(prod, pr) : []), ...(dv ? dv.hypotheses : []), ...(avecReseau ? hypotheses() : [])].map(NB.remis));
 
     if (etat.scenarios.length > 1) n.encadre(`scénario "${reseau.nom}", l'un des ${etat.scenarios.length} scénarios étudiés pour l'opération.`, "Scénario", "info");
     n.titre1("Schéma de principe", true);
@@ -849,6 +1156,7 @@
     syn.cadrer();
     n.figureSvg(NB.copieSynoptique($("synoptique")), m === "boucle" ? "Synoptique : aller en trait plein, retour en pointillé ; par tronçon, tube de l'aller (et du retour d'un collecteur), débit et température en fin de tronçon ; à chaque fin de boucle, débit et tube du retour."
       : "Synoptique du réseau : tube et résultat par tronçon.");
+    if (dv) noteDistribution(n, dv);
 
     n.titre1("Résultats", true);
     if (boucle) {
@@ -887,6 +1195,7 @@
     }
     }
     const al = [...(avecProd ? [...prod.erreurs.map(t => t + "."), ...prod.alertes.map(x => `${x.texte} (${x.source}).`)] : []),
+      ...(dv ? [...dv.erreurs, ...dv.alertes.map(x => `${x.texte} (${x.source}).`)] : []),
       ...(avecReseau ? [...r.erreurs, ...r.alertes.map(x => `${x.texte} (${x.source}).`)] : [])];
     if (al.length) n.encadre(al.join(" "), "Points d'attention", "info");
 
@@ -895,6 +1204,11 @@
 
     n.titre1("Conclusion");
     if (cp) n.encadre(cp, "Production", prod.sim && prod.sim.assure || (pr.type === "instantanee" && !prod.erreurs.length) ? "ok" : "info");
+    if (dv && dv.depart) {
+      const okD = !dv.alertes.some(x => x.niveau === "haute") && !dv.erreurs.length;
+      n.encadre(`distribution de **${fmt(dv.depart.q, 2)} l/s** en pointe au départ de la production, pour ${dv.depart.x} appareils en eau chaude ; diamètres par tronçon selon le tableau de la distribution` +
+        (dv.depart.pressionNecessaire != null ? ` ; pression nécessaire au départ : **${fmt(dv.depart.pressionNecessaire, 2)} bar** pour garder 3 m au point de puisage le plus défavorisé${dv.depart.pression != null ? ` (${fmt(dv.depart.pression, 2)} bar donnés)` : ""}` : "") + "." + (okD ? "" : " Voir les points d'attention."), "Distribution", okD ? "ok" : "info");
+    }
     const sans = !r.alertes.some(x => x.niveau === "haute") && !r.erreurs.length;
     if (!avecReseau) { /* pas de réseau saisi */ }
     else if (boucle) n.encadre(`circulateur de **${fmt(r.debitTotal, 2)} m³/h** sous **${kPa(r.hmtPa)} kPa** (${fmt(r.hmtmCE, 2)} mCE) ; ${r.boucles.length} boucle${r.boucles.length > 1 ? "s" : ""} équilibrée${r.boucles.length > 1 ? "s" : ""} par des organes d'équilibrage selon le tableau ci-dessus ; pertes thermiques du réseau de ${fmt(r.pertes, 0)} W, à couvrir par la production.` +
@@ -903,6 +1217,36 @@
     else if (m === "sans") n.encadre(sans ? "distribution sans maintien en température admise : 3 litres au plus jusqu'à chaque puisage." : "maintien en température nécessaire : voir les points d'attention.", "Retenu", sans ? "ok" : "info");
     return n;
   }
+  /* Section de la note sur la distribution : groupes, tronçons, chemin le plus défavorisé */
+  function noteDistribution(n, dv) {
+    const p = reseau.parametres;
+    n.titre1("Distribution, de la production aux appareils", true);
+    n.para(`Débit de calcul de chaque tronçon : somme des débits minimaux du tableau 1 des appareils qu'il alimente, une seule machine à laver comptée, multipliée par le coefficient de simultanéité y = 0,8 / √(x - 1) (§ 3.2.2, figure 4)${dv.depart.tous ? ", les lavabos et les douches étant comptés à plein débit (§ 3.2.2, note 1)" : ""}. Diamètre : un seul groupe en aval, celui de la figure 1 selon la somme des coefficients du tableau 2 (§ 3.2.1.2) ; sinon le plus petit tube qui garde la vitesse sous 2 m/s, 1,5 m/s en colonne (§ 3.1). Perte de charge : J = 5,65 V^1,896 / D^1,276 en Pa/m (§ 3.2.1.3), majorée de ${fmt(p.singulieres, 0)} % pour les singularités.`);
+    n.titre2("Groupes d'appareils");
+    const gs = reseau.noeuds.filter(x => estApp(x) && dv.noeuds[x.id]);
+    n.tableau(["Groupe", "Niveau", "Appareils en eau chaude", "Nombre", "Débit (l/s)", "Tube", "ΔP (kPa)", p.distribution.pression !== "" ? "Pression (bar)" : "P. nécessaire (bar)"],
+      gs.map(g => {
+        const t = reseau.troncons.find(x => x.vers === g.id), x = t && dv.troncons[t.id], rn = dv.noeuds[g.id];
+        return [(g.nom || g.id) + (dv.critique && dv.critique.noeud === g.id ? " *" : ""), (p.etages[g.etage] || {}).nom || "", listeApp(g.appareils) + (g.chambre ? " (chambre, appareil le plus demandeur)" : ""),
+          String(Math.max(1, Number(g.nombre) || 1)), x && !x.vide ? fmt(x.q, 2) : "-", x && x.tube ? x.tube : "-", kPa(rn.dp), rn.p != null ? fmt(rn.p, 2) : fmt(rn.besoin, 2)];
+      }), { droite: [3, 4, 6, 7], largeurs: [17, 9, 30, 7, 8, 11, 8, 10], legende: "* groupe le plus défavorisé. ΔP : pertes de charge linéaires et singulières depuis la production. Pression nécessaire : pression au départ de la production qui garde 3 m de hauteur piézométrique au raccordement du groupe (§ 3.1, note 3)" + (p.usage === "habitation" ? ", 1 bar à l'entrée d'un logement (§ 3.1)" : "") + "." });
+    n.titre2("Tronçons de l'aller");
+    const lignes = [];
+    for (const t of reseau.troncons) {
+      const x = dv.troncons[t.id];
+      if (!x || x.vide) continue;
+      lignes.push([t.id, x.emplacement, fmt(x.longueur, 1), String(x.x), fmt(x.somme, 2), fmt(x.y, 3), fmt(x.q, 2), x.tube ? `${D.MATERIAUX[x.mat].nom} ${x.tube}` : "hors tableau", x.regle || "", fmt(x.v, 2), fmt(x.j, 0), x.dp != null ? kPa(x.dp) : "-"]);
+    }
+    n.tableau(["Tronçon", "Emplacement", "L (m)", "Appareils", "Σ q (l/s)", "y", "Débit (l/s)", "Tube", "Règle", "v (m/s)", "J (Pa/m)", "ΔP (kPa)"], lignes,
+      { droite: [2, 3, 4, 5, 6, 9, 10, 11], largeurs: [7, 9, 5, 6, 6, 5, 6, 13, 20, 6, 6, 6], legende: "Σ q : somme des débits du tableau 1 en aval ; y : coefficient de simultanéité (§ 3.2.2) ; règle : figure 1 pour un seul groupe en aval, vitesse du § 3.1 sinon ; en remontant vers la production, un tronçon n'est jamais plus petit que celui qu'il alimente." });
+    const c = dv.critique;
+    if (c) {
+      n.titre2("Appareils les plus défavorisés");
+      n.tableau(["Poste", "Valeur"], [["Groupe", nomNoeud(c.noeud)], ["Longueur depuis la production", fmt(c.longueur, 1) + " m"], ["Pertes linéaires", fmt(c.lin * 100, 1) + " kPa"],
+        [`Pertes singulières (${fmt(p.singulieres, 0)} %)`, fmt(c.sing * 100, 1) + " kPa"], ["Dénivelé", `${fmt(c.dz * 1e5 / 9810, 1)} m, soit ${fmt(c.dz, 2)} bar`],
+        ["**Pression nécessaire au départ de la production**", `**${fmt(c.besoin, 2)} bar**`]].concat(c.p != null ? [["Pression au raccordement, pour la pression donnée", fmt(c.p, 2) + " bar"]] : []), { largeurs: [60, 40] });
+    }
+  }
   $("bNote").addEventListener("click", () => { if (!resultat || (!reseau.troncons.length && !reseau.production.postes.length)) { message("Rien à mettre dans la note : saisissez les besoins ou tracez le réseau."); return; } noteECS().ouvrir(); });
 
   /* ---------------- charte des outils B27 : pastilles, synthèse, à propos, aides */
@@ -910,10 +1254,11 @@
     const r = resultat, nH = al.filter(a => a.niveau === "haute").length, nM = al.filter(a => a.niveau === "moyenne").length;
     const p = [];
     if (prod) p.push(P.pastille(prod, reseau.production));
+    if (dist && dist.avecAppareils && dist.depart) p.push({ etat: "ok", ico: "goutte", texte: `${fmt(dist.depart.q, 2)} l/s`, titre: "Débit de pointe au départ de la distribution" });
     if (r.mode === "boucle") p.push(r.boucles.length ? { etat: "ok", ico: "boucle", texte: `${fmt(r.debitTotal, 2)} m³/h`, titre: "Débit de bouclage" } : { etat: "attente", ico: "boucle", texte: "Débit de bouclage", titre: "Tracez l'aller et marquez les fins de boucle", onglet: "reseau" });
     if (r.mode === "boucle" && r.boucles.length) p.push({ etat: "ok", ico: "pompe", texte: `${fmt(r.hmtPa / 1000, 1)} kPa`, titre: "Hauteur manométrique du circulateur" });
     if (r.mode === "tracage" && r.pertes) p.push({ etat: "ok", ico: "thermometre", texte: `${fmt(r.pertes, 0)} W`, titre: "Puissance de ruban" });
-    if (reseau.troncons.length) p.push(nH ? { etat: "ko", ico: "echec", texte: `${nH} alerte${nH > 1 ? "s" : ""}` } : nM ? { etat: "ambre", ico: "attention", texte: `${nM} point${nM > 1 ? "s" : ""} d'attention` } : { etat: "ok", ico: "succes", texte: "Aucune alerte" });
+    if (reseau.troncons.length || (dist && dist.avecAppareils)) p.push(nH ? { etat: "ko", ico: "echec", texte: `${nH} alerte${nH > 1 ? "s" : ""}` } : nM ? { etat: "ambre", ico: "attention", texte: `${nM} point${nM > 1 ? "s" : ""} d'attention` } : { etat: "ok", ico: "succes", texte: "Aucune alerte" });
     CHARTE.resume(p);
   }
   function synthese() {
@@ -923,6 +1268,12 @@
     const lp = P.synthese(prod, reseau.production);
     if (lp.length) { L.push(""); lp.forEach(t => L.push(t)); L.push(""); }
     if (!reseau.troncons.length) return L.join("\n");
+    const dv = dist && dist.avecAppareils ? dist : null;
+    if (dv && dv.depart) {
+      L.push(`Distribution de la production aux appareils, NF DTU 60.11 P1-1 (août 2013) : ${dv.depart.x} appareils en eau chaude, débit de pointe ${fmt(dv.depart.q, 2)} l/s au départ.` +
+        (dv.depart.pressionNecessaire != null ? ` Pression nécessaire au départ : ${fmt(dv.depart.pressionNecessaire, 2)} bar (3 m au point de puisage le plus défavorisé, ${nomNoeud(dv.critique.noeud)}).` : ""));
+      L.push("");
+    }
     L.push(`Maintien en température, mode : ${MODES[r.mode]}. Départ ${fmt(p.tDepart, 0)} °C${r.mode === "boucle" ? `, chute de calcul ${fmt(p.dThetaCal, 1)} K` : r.mode === "tracage" ? `, maintien à ${fmt(p.tMaintien, 0)} °C` : ""}. Méthode : NF DTU 60.11 P1-2 (août 2013).`);
     L.push("");
     if (r.mode === "boucle" && r.boucles.length) {
@@ -933,20 +1284,23 @@
       for (const b of r.boucles) L.push(`- ${b.nom} : ${fmt(b.debit * 1000, 0)} l/h, retour ${D.MATERIAUX[b.matRetour].nom} ${b.retour} à ${fmt(b.vRetour, 2)} m/s, ${kPa(b.dpVanne)} kPa à créer sur la vanne`);
     } else if (r.mode === "tracage") L.push(`Puissance de ruban : ${fmt(r.pertes, 0)} W.`);
     if (r.antennes.length) { L.push(""); L.push("Antennes non maintenues :"); for (const x of r.antennes) L.push(`- ${nomNoeud(x.depuis)} à ${nomNoeud(x.fin)} : ${fmt(x.longueur, 1)} m, ${fmt(x.volume, 2)} l`); }
-    const al = [...r.erreurs, ...r.alertes.map(x => `${x.texte} (${x.source})`)];
+    const al = [...(dv ? [...dv.erreurs, ...dv.alertes.map(x => `${x.texte} (${x.source})`)] : []), ...r.erreurs, ...r.alertes.map(x => `${x.texte} (${x.source})`)];
     if (al.length) { L.push(""); L.push("Points d'attention :"); al.forEach(t => L.push("- " + t)); }
     return L.join("\n");
   }
 
   const APROPOS = {
     versions: [
+      { v: "v26", date: "2026-12-05", titre: "Distribution de la production aux appareils selon le NF DTU 60.11 P1-1",
+        texte: "Appareils posés sur le synoptique, en groupes ou seuls, avec la bibliothèque et les rendus de la Calculette Eau froide. Débits du tableau 1, simultanéité du § 3.2.2 et ses notes 1 et 3, diamètres par la figure 1 ou les vitesses du § 3.1, pertes de charge de l'eau chaude (§ 3.2.1.3), pressions jusqu'aux appareils. Le bouclage reprend les diamètres de l'aller calculés, et une fin de boucle peut se poser sur un nœud qui alimente encore des appareils. Reprise d'un réseau enregistré par la Calculette Eau froide, sans les appareils en eau froide seule. Pilotage par une IA selon la convention b27-outil 1." },
       { v: "v25", date: "2026-11-29", titre: "Bouclage sur synoptique selon le NF DTU 60.11 P1-2",
         texte: "Nouvelle page au format des calculettes B27 : réseau tracé sur un synoptique par niveaux, fins de boucle, calcul tronçon par tronçon selon le NF DTU 60.11 P1-2 (pertes, débits, diamètres des retours, chute maximale, pertes de charge, circulateur et équilibrage), ruban chauffant et distribution sans maintien, contrôles de l'arrêté du 23 juin 1978, de la NF EN 806-2, du NF DTU 60.1 et de l'arrêté du 3 mai 2007, note de calcul à la charte B27. Onglet des besoins et de la production selon la NF EN 12831-3 : besoins journaliers par postes de l'annexe B, profil horaire, stockage à charge, mélangé ou production sans stockage, couples volume-puissance, courbes cumulées de la journée, pertes du bouclage retranchées. Scénarios comparés, vérification d'une installation existante (production et circulateur), schéma de principe et rappels réglementaires selon le bâtiment." }
     ],
-    outil: [["Domaine", "production d'eau chaude sanitaire de tout bâtiment (NF EN 12831-3) ; réseaux bouclés et tracés des bâtiments d'habitation et de bureaux (NF DTU 60.11 P1-2, § 1), ailleurs par extension, signalée"],
-      ["Contrôle des moteurs", "node tests/test_en12831_3.js ; node tests/test_dtu6011_p12.js"], ["Cadre normatif", "docs/cadre-normatif.md du projet"]],
+    outil: [["Domaine", "production d'eau chaude sanitaire de tout bâtiment (NF EN 12831-3) ; distribution et réseaux bouclés ou tracés des bâtiments d'habitation et de bureaux (NF DTU 60.11 P1-1 et P1-2, § 1), ailleurs par extension, signalée"],
+      ["Contrôle des moteurs", "node tests/test_en12831_3.js ; node tests/test_dtu6011_p11.js ; node tests/test_dtu6011_p12.js ; node tests/test_ia.js"], ["Cadre normatif", "docs/cadre-normatif.md du projet"]],
     methode: `<p><b>Besoins.</b> Besoin journalier par postes, avec les valeurs de l'annexe B de la NF EN 12831-3, informative, appliquée faute d'annexe nationale : logements par les formules (B.1) à (B.5), volumes du tableau B.4, énergies du tableau B.3, litres par personne du tableau B.5 ; énergie d'un volume par la formule (19). Courbe des besoins minute par minute à partir du profil horaire des tableaux B.1 ou B.2 (§ 6.4.1).</p>
       <p><b>Production.</b> Courbe de fourniture selon la figure 14 : capacité du réservoir (formule 4, facteur de charge du tableau B.7), mise en marche à la sonde (formule 10), délai (tableau B.10), puissance nette des pertes du réservoir (formule 6, tableau B.8) et de distribution, celles du bouclage (formules 13 et 14, § 6.4.2.9) ; capacité minimale en stockage mélangé (formule 5). La fourniture doit rester au-dessus des besoins toute la journée (§ 6.4.3.3) ; sans stockage, puissance au débit de conception (formule 18, formule B.6).</p>
+      <p><b>Distribution.</b> Débit de chaque tronçon : somme des débits minimaux du tableau 1 du NF DTU 60.11 P1-1 (valables en eau chaude, note 2) des appareils en aval, une seule machine à laver comptée, multipliée par y = 0,8/√(x - 1) (§ 3.2.2, figure 4), prolongée et plafonnée à 1 sous 6 appareils ; lavabos et douches à plein débit quand ils peuvent tous fonctionner ensemble (note 1), appareil le plus demandeur seul pour une chambre d'hôpital (note 3). Diamètre : figure 1 selon la somme des coefficients du tableau 2 pour un seul groupe en aval (§ 3.2.1.2), sinon le plus petit tube sous 2 m/s, 1,5 m/s en colonne (§ 3.1) ; jamais plus petit en remontant. Perte de charge J = 5,65·V<sup>1,896</sup>/D<sup>1,276</sup> (§ 3.2.1.3), majorée des singularités ; pressions jusqu'aux groupes : 3 m au puisage (§ 3.1, note 3), 1 bar à l'entrée d'un logement, statique sous 4 bar (§ 3.1).</p>
       <p><b>Pertes thermiques.</b> Coefficient Ul de chaque canalisation calorifugée par la formule (1) du DTU, avec h<sub>e</sub> = 10 W/(m².K) ; un calorifuge donné par sa classe prend le Ul maximal de la classe (NF EN 12828+A1, tableau C.2). Pertes Q = Ul·L·(θe - θa), chute de température Δθ = Q / (1 160 q), q en m³/h (formules 2 à 4).</p>
       <p><b>Débits et diamètres.</b> Chaque boucle est calculée sur la moitié de la chute de calcul, son retour partant du diamètre minimal du § 4.2 ; vitesse du retour entre 0,2 et 0,5 m/s, collecteur retour sous 1 m/s ; si la chute au point le plus froid du collecteur retour dépasse la chute de calcul, les boucles en amont sont reprises avec une chute réduite dans ce rapport (§ 5.4.2 à 5.4.8).</p>
       <p><b>Pertes de charge et circulateur.</b> J = 5,65·V<sup>1,896</sup>/D<sup>1,276</sup> en Pa/m (rugosité 0,1 mm, § 5.5), majorée des singularités (environ 10 %, § 5.4.9) ; hauteur manométrique sur le circuit le plus défavorisé, production et organes en plus (§ 5.4.11) ; perte de charge à créer sur la vanne de chaque autre boucle (§ 5.4.10).</p>
@@ -954,6 +1308,7 @@
     sources: [
       ["Besoins et production", "NF EN 12831-3 (juillet 2017), § 6 et annexe B ; exemple de calcul du FD CEN/TR 12831-4 (2019) pour le contrôle du moteur"],
       ["Méthode de calcul du bouclage", "NF DTU 60.11 P1-2 (août 2013), § 4 et § 5, formules (1) à (6), tableau 2"],
+      ["Distribution", "NF DTU 60.11 P1-1 (août 2013), § 3.1, § 3.2, tableaux 1 et 2, figures 1 et 4"],
       ["Diamètres des tubes", "NF DTU 60.11 P1-1 (août 2013), tableaux 4 à 11"],
       ["Températures", "Arrêté du 23 juin 1978 modifié, art. 36 et annexe 1 ; NF EN 806-2 (novembre 2005), § 9.2.1"],
       ["Matériaux", "NF DTU 60.1 P1-1-1 (décembre 2012, A1 décembre 2019), § 4.2.2 et § 4.5.2"],
@@ -980,7 +1335,7 @@
     generateur: { titre: "Production", texte: "<p>Perte de charge de la production (échangeur, ballon) au débit de bouclage, donnée du fabricant. Elle s'ajoute au circuit le plus défavorisé dans la hauteur manométrique (§ 5.4.11).</p>" },
     ponctuelles: { titre: "Organes du circuit", texte: "<p>Pertes de charge des organes que la majoration ne couvre pas : clapet anti-retour, filtre, vannes du circulateur. Valeurs du fabricant (§ 5.4.11).</p>" },
     existant: { titre: "Travaux sur l'existant", texte: "<p>À l'installation ou au remplacement d'un chauffe-eau dans un bâtiment existant, les canalisations d'eau chaude raccordées situées hors du volume chauffé ont un Ul au plus égal à 2,0 d + 0,18, soit la classe 3 de la NF EN 12828+A1 (arrêté du 3 mai 2007 modifié, art. 22).</p>" },
-    diametre: { titre: "Diamètre de l'aller", texte: "<p>Diamètre issu du dimensionnement de la distribution (NF DTU 60.11 P1-1, auquel renvoie le P1-2 au § 5.4.1). Il fixe les pertes et la perte de charge de l'aller : le bouclage ne le recalcule pas. Laissé par défaut, il est signalé dans les alertes.</p><p>Tubes des tableaux 4 à 11 du NF DTU 60.11 P1-1.</p>" },
+    diametre: { titre: "Diamètre de l'aller", texte: "<p>Diamètre issu du dimensionnement de la distribution (NF DTU 60.11 P1-1, auquel renvoie le P1-2 au § 5.4.1). Quand des appareils sont posés en aval sur le synoptique, l'outil le calcule et le bouclage le reprend ; un diamètre choisi ici est imposé, à la distribution comme au bouclage, et contrôlé. Sans appareils en aval, il est à saisir ; laissé par défaut, il est signalé dans les alertes.</p><p>Tubes des tableaux 4 à 11 du NF DTU 60.11 P1-1.</p>" },
     dext: { titre: "Diamètre extérieur", texte: "<p>Diamètre extérieur de l'acier galvanisé, à saisir au-delà du DN 15 : la norme qui le donne (NF EN 10255) n'est pas disponible dans la bibliothèque, l'outil ne l'invente pas.</p>" },
     retour: { titre: "Retour de la boucle", texte: "<p>Par défaut, une canalisation de la longueur de l'aller de la boucle, du matériau et du calorifuge de son premier tronçon, dans l'ambiance moyenne de l'aller pondérée par les longueurs. Son diamètre part du minimum du § 4.2 et grossit tant que la vitesse dépasse 0,5 m/s ; sous 0,2 m/s, le débit est porté à 0,2 m/s (§ 5.4.3). Un diamètre imposé est gardé tel quel et contrôlé.</p>" },
     postes: { titre: "Besoins journaliers", texte: "<p>Un poste par usage du bâtiment, avec les valeurs de l'annexe B de la NF EN 12831-3, informative, appliquée faute d'annexe nationale (§ 6.5.2.4).</p><p><b>Logements</b> : personnes équivalentes et litres par personne selon la surface habitable (formules B.1 à B.5), à 60 °C. <b>Volume par unité</b> : tableau B.4, à 60 °C avec une eau froide à 13,5 °C. <b>Énergie</b> : tableau B.3, par unité ou par m². <b>Litres par personne</b> : tableau B.5, à la température de puisage (formule 20) ; la valeur proposée est le haut de la fourchette.</p><p>Une valeur saisie hors annexe B est signalée comme donnée du projet. Les pertes des canalisations de soutirage ne sont pas comprises (tableaux B.3 et B.4).</p>" },
@@ -999,6 +1354,14 @@
     instantane: { titre: "Production sans stockage", texte: "<p>Somme des débits de soutirage des points de puisage desservis, en l/s ; le débit de conception en découle par la formule (B.6) et les constantes du tableau B.14, puis la puissance par la formule (18). Les pertes du bouclage s'y ajoutent.</p>" },
     volume: { titre: "Volume retenu", texte: "<p>Volume du réservoir à contrôler, le plus souvent choisi dans le tableau des couples volume-puissance (cliquer une ligne).</p>" },
     puissance: { titre: "Puissance du générateur", texte: "<p>Vide : la plus petite puissance qui assure l'alimentation avec le volume retenu, arrondie au dixième de kW. Saisie : puissance du générateur prévu, contrôlée sur la journée (§ 6.4.3.3).</p>" },
+    distribution11: { titre: "Distribution", texte: "<p>Quand des appareils sont posés sur le synoptique, chaque tronçon de l'aller est dimensionné selon la méthode générale du NF DTU 60.11 P1-1 (§ 3.2) : débits du tableau 1, simultanéité du § 3.2.2, figure 1 ou vitesses du § 3.1, perte de charge de l'eau chaude (§ 3.2.1.3). Le bouclage reprend ces diamètres, sauf diamètre imposé sur le tronçon.</p><p>Le DTU vise l'habitation et les bureaux (§ 1) ; sa méthode générale ne vise pas santé, hôtels, écoles, internats, stades, casernes, gymnases (§ 3.1, note 4) : ailleurs, elle est appliquée par extension et signalée.</p>" },
+    pression: { titre: "Pression au départ", texte: "<p>Pression de l'eau chaude au départ de la production, à l'heure de pointe, et pression statique. Facultatives : sans elles, l'outil donne la pression nécessaire au départ pour garder 3 m de hauteur piézométrique au raccordement de chaque groupe (§ 3.1, note 3, code de la santé publique, art. R. 1321-58) et 1 bar à l'entrée d'un logement en collectif d'habitation (§ 3.1). Avec elles, il contrôle aussi la pression statique, sous 4 bar au puisage (§ 3.1).</p><p>En production collective, les pressions d'eau chaude et d'eau froide doivent être sensiblement égales aux points de puisage (§ 3.1) : à comparer avec la note de l'eau froide.</p>" },
+    tous: { titre: "Lavabos et douches simultanés", texte: "<p>Dans les écoles, internats, stades, gymnases et casernes, tous les lavabos ou douches peuvent fonctionner ensemble, sauf robinets à fermeture temporisée (§ 3.2.2, note 1) : ils sont alors comptés à plein débit, la simultanéité ne s'appliquant qu'aux autres appareils. Cochée d'office pour l'enseignement et le sport ; à décocher avec des robinets temporisés.</p>" },
+    hauteur: { titre: "Hauteur", texte: "<p>Hauteur du raccordement du groupe au-dessus du niveau, en m. Elle compte dans le dénivelé depuis la production, donc dans la pression au groupe.</p>" },
+    nombre: { titre: "Nombre", texte: "<p>Nombre de groupes identiques desservis par ce point : logements ou salles d'eau semblables d'une même colonne. Chaque appareil compte autant de fois dans la somme des débits et dans le nombre d'appareils du § 3.2.2.</p>" },
+    logement: { titre: "Entrée de logement", texte: "<p>En collectif d'habitation, 1 bar au moins à l'entrée de chaque logement (NF DTU 60.11 P1-1, § 3.1), contrôlé quand la pression au départ est donnée.</p>" },
+    chambre: { titre: "Chambre d'hôpital", texte: "<p>Pour une chambre d'hôpital, seul l'appareil le plus demandeur, généralement la douche, est compté en eau chaude (NF DTU 60.11 P1-1, § 3.2.2, note 3).</p>" },
+    finNoeud: { titre: "Fin de boucle sur un nœud", texte: "<p>La boucle s'arrête à ce nœud : son retour part de là (NF DTU 60.11 P1-2, § 5.2). Ce que le nœud alimente encore, vers les appareils, est en antenne non maintenue : 8 m au plus (§ 4.3) et 3 litres au plus (arrêté du 23 juin 1978, art. 36 § 2).</p>" },
     retourCol: { titre: "Retour du collecteur", texte: "<p>Le retour d'un collecteur suit son aller : même longueur par défaut. Son diamètre est le plus petit qui garde la vitesse sous 1 m/s (§ 5.4.6).</p>" }
   };
 
@@ -1020,5 +1383,36 @@
   resultatSelection();
   let cadre = false;
   CHARTE.initOnglets("calculette_ecs_onglet", id => { if (id === "reseau" && !cadre) { cadre = true; requestAnimationFrame(() => syn.cadrer()); } });
-  window.ECS_PAGE = { reseau: () => reseau, resultat: () => resultat, production: () => prod, etat: () => etat, remplacer, exemple, afficherScenario, note: () => noteECS() };
+  /* ---------------- pilotage par une IA : window.B27 et outils WebMCP (src/api_ia.js, convention
+     b27-outil 1 des outils B27). Un agent lit, charge ou calcule un projet et produit la note. */
+  function affaireIA(champs) {
+    etat.affaire = NB.affaireParDefaut(etat.affaire);
+    for (const [k] of NB.CHAMPS_AFFAIRE) if (champs[k] != null) etat.affaire[k] = String(champs[k]);
+    if (champs.projet != null) etat.scenarios.forEach(r => { r.projet = etat.affaire.projet; });
+    memoriser(); initAffaire();
+  }
+  /* Le projet chargé remplace le scénario affiché ; disposé par le synoptique s'il n'a pas de
+     coordonnées. Rend le nombre de coudes ajoutés. */
+  function installerIA(r, disposer) {
+    const e = normaliserEtat({ affaire: etat.affaire, scenarios: [r], actif: 0 });
+    if (!e) return 0;
+    const sc = e.scenarios[0];
+    etat.scenarios[etat.actif] = sc; reseau = sc;
+    const k = disposer ? syn.disposer() : 0;
+    cacheComparaison.clear();
+    afficherScenario(etat.actif);
+    memoriser();
+    return k;
+  }
+  if (window.B27_IA) window.B27_IA.brancherPage({
+    cle: CLE, versionTrace: Synoptique.VERSION_TRACE,
+    reseau: () => reseau,
+    resultat: () => resultat ? { distribution: dist, bouclage: resultat, production: reseau.production.postes.length ? prod : null } : null,
+    installer: installerIA,
+    pret: () => !!(resultat && (reseau.troncons.length || reseau.production.postes.length)),
+    affaire: affaireIA,
+    note: () => noteECS()
+  });
+  window.ECS_PAGE = { reseau: () => reseau, resultat: () => resultat, distribution: () => dist, production: () => prod, etat: () => etat, remplacer, exemple, afficherScenario, note: () => noteECS(),
+    reprendreEauFroide: (ef, garder) => reprendreEauFroide(lireEauFroide(ef) || ef, garder), recalculer: () => recalculer(), cadrer: () => syn.cadrer(), synoptique: () => syn };
 })();

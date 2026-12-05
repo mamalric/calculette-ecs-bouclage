@@ -2,8 +2,8 @@
  "format": "carte-projet 1",
  "titre": "Calculette ECS et Bouclage : le parcours de l'utilisateur",
  "sous_titre": [
-  "Version 1, validée le 2026-11-29",
-  "Refonte sur les textes de la bibliothèque : NF EN 12831-3, NF DTU 60.11 P1-2, arrêté du 23 juin 1978."
+  "Version 2, brouillon du 2026-12-05, à valider",
+  "Refonte sur les textes de la bibliothèque : NF EN 12831-3, NF DTU 60.11 P1-1 et P1-2, arrêté du 23 juin 1978."
  ],
  "titre_pos": [
   40.0,
@@ -41,18 +41,26 @@
    "h": 280.0
   },
   {
-   "id": "z4",
-   "titre": "Ce que l'outil rend",
+   "id": "z5",
+   "titre": "Distribution de l'aller, de la production aux appareils : NF DTU 60.11 P1-1",
    "x": 40.0,
    "y": 780.0,
    "l": 1740.0,
-   "h": 160.0
+   "h": 280.0
+  },
+  {
+   "id": "z4",
+   "titre": "Ce que l'outil rend",
+   "x": 40.0,
+   "y": 1100.0,
+   "l": 1740.0,
+   "h": 280.0
   },
   {
    "id": "zp",
    "titre": "Mis de côté pour l'instant",
    "x": 40.0,
-   "y": 980.0,
+   "y": 1420.0,
    "l": 850.0,
    "h": 180.0
   },
@@ -60,9 +68,17 @@
    "id": "zq",
    "titre": "Décisions du 2026-11-29",
    "x": 930.0,
-   "y": 980.0,
+   "y": 1420.0,
    "l": 850.0,
    "h": 180.0
+  },
+  {
+   "id": "zr",
+   "titre": "Choix proposés le 2026-12-05, à valider",
+   "x": 40.0,
+   "y": 1640.0,
+   "l": 1740.0,
+   "h": 170.0
   }
  ],
  "tuiles": [
@@ -301,9 +317,100 @@
    "note": "alertes avec leur texte"
   },
   {
-   "id": "s0",
+   "id": "n0",
+   "x": 80.0,
+   "y": 960.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "hors_app",
+   "titre": "Calculette Eau froide",
+   "texte": [
+    "réseau enregistré en JSON"
+   ],
+   "note": ""
+  },
+  {
+   "id": "n1",
    "x": 80.0,
    "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Reprise d'Eau froide",
+   "texte": [
+    "niveaux, appareils, tracé"
+   ],
+   "note": "sans les appareils d'eau froide seule"
+  },
+  {
+   "id": "n2",
+   "x": 360.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Appareils et groupes",
+   "texte": [
+    "tableau 1, modèles 3D"
+   ],
+   "note": "vignettes d'Eau froide, vérifié"
+  },
+  {
+   "id": "n3",
+   "x": 640.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Débits de calcul",
+   "texte": [
+    "simultanéité du § 3.2.2"
+   ],
+   "note": "tableau 1 et ses notes"
+  },
+  {
+   "id": "n4",
+   "x": 970.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Diamètres de l'aller",
+   "texte": [
+    "vitesses du § 3.1, figure 1"
+   ],
+   "note": "repris par le bouclage, vérifié"
+  },
+  {
+   "id": "n5",
+   "x": 1250.0,
+   "y": 840.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Pertes de charge",
+   "texte": [
+    "formule de l'eau chaude"
+   ],
+   "note": "§ 3.2.1.3"
+  },
+  {
+   "id": "n6",
+   "x": 1250.0,
+   "y": 960.0,
+   "l": 220.0,
+   "h": 80.0,
+   "etat": "fait",
+   "titre": "Pressions aux appareils",
+   "texte": [
+    "depuis le départ de la production"
+   ],
+   "note": "3 m au puisage, 4 bar"
+  },
+  {
+   "id": "s0",
+   "x": 80.0,
+   "y": 1160.0,
    "l": 220.0,
    "h": 80.0,
    "etat": "hors_app",
@@ -316,7 +423,7 @@
   {
    "id": "s2",
    "x": 360.0,
-   "y": 840.0,
+   "y": 1160.0,
    "l": 220.0,
    "h": 80.0,
    "etat": "fait",
@@ -329,7 +436,7 @@
   {
    "id": "s3",
    "x": 640.0,
-   "y": 840.0,
+   "y": 1160.0,
    "l": 220.0,
    "h": 80.0,
    "etat": "fait",
@@ -342,7 +449,7 @@
   {
    "id": "s4",
    "x": 920.0,
-   "y": 840.0,
+   "y": 1160.0,
    "l": 220.0,
    "h": 80.0,
    "etat": "fait",
@@ -355,7 +462,7 @@
   {
    "id": "s5",
    "x": 1200.0,
-   "y": 840.0,
+   "y": 1160.0,
    "l": 220.0,
    "h": 80.0,
    "etat": "fait",
@@ -368,7 +475,7 @@
   {
    "id": "s1",
    "x": 1530.0,
-   "y": 840.0,
+   "y": 1160.0,
    "l": 220.0,
    "h": 80.0,
    "etat": "fait",
@@ -376,12 +483,12 @@
    "texte": [
     "charte B27, textes cités"
    ],
-   "note": "bouclage et production, vérifiée"
+   "note": "trois parties, vérifiée"
   },
   {
    "id": "d1",
    "x": 80.0,
-   "y": 1040.0,
+   "y": 1480.0,
    "l": 220.0,
    "h": 80.0,
    "etat": "de_cote",
@@ -393,21 +500,21 @@
   },
   {
    "id": "d2",
-   "x": 360.0,
-   "y": 1040.0,
+   "x": 1530.0,
+   "y": 1280.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "de_cote",
+   "etat": "fait",
    "titre": "Pilotage par une IA",
    "texte": [
-    "convention d'Eau froide"
+    "convention b27-outil 1"
    ],
-   "note": "après sa validation"
+   "note": "outils, MCP, llms.txt"
   },
   {
    "id": "d3",
    "x": 640.0,
-   "y": 1040.0,
+   "y": 1480.0,
    "l": 220.0,
    "h": 80.0,
    "etat": "de_cote",
@@ -422,7 +529,7 @@
   {
    "id": "q1",
    "x": 955.0,
-   "y": 1025.0,
+   "y": 1465.0,
    "l": 800.0,
    "h": 125.0,
    "lignes": [
@@ -436,6 +543,23 @@
     "8. Hors habitation et bureaux : DTU appliqué par extension, signalé comme tel."
    ],
    "italique": false
+  },
+  {
+   "id": "q2",
+   "x": 65.0,
+   "y": 1685.0,
+   "l": 1690.0,
+   "h": 120.0,
+   "italique": false,
+   "lignes": [
+    "1. Un seul synoptique : l'aller de la production aux appareils, avec les boucles et leurs retours.",
+    "2. Débits du tableau 1, valables en eau chaude (note 2) ; WC et urinoirs hors du catalogue de l'eau chaude.",
+    "3. Reprise d'Eau froide : lave-linge, lave-vaisselle et postes d'eau en eau froide seule par défaut, à cocher s'ils ont l'eau chaude.",
+    "4. Méthode générale seule ; de 2 à 5 appareils, formule de la figure 4 plafonnée à 1, comme dans Eau froide (hypothèse signalée).",
+    "5. Bouclage : diamètre de l'aller calculé par la distribution, sauf diamètre imposé ; fin de boucle possible sur un nœud intermédiaire, la suite en antenne.",
+    "6. Hôtel, santé, enseignement, sport : P1-1 appliqué par extension et signalé (§ 1) ; note 1 du § 3.2.2 d'office en enseignement et sport, notes 1 et 3 en option ailleurs.",
+    "7. Sans pression au départ saisie : pression nécessaire au départ pour garder 3 m au point le plus défavorisé ; avec : contrôle de chaque groupe."
+   ]
   }
  ],
  "liens": [
@@ -583,11 +707,11 @@
     ],
     [
      1765.0,
-     800.0
+     1120.0
     ],
     [
      1700.0,
-     800.0
+     1120.0
     ]
    ]
   },
@@ -597,6 +721,68 @@
    "libelle": "",
    "pointille": false,
    "points": []
+  },
+  {
+   "de": "n0",
+   "vers": "n1",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "n1",
+   "vers": "n2",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "n2",
+   "vers": "n3",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "n3",
+   "vers": "n4",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "n4",
+   "vers": "n5",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "n5",
+   "vers": "n6",
+   "libelle": "",
+   "pointille": false,
+   "points": []
+  },
+  {
+   "de": "n4",
+   "vers": "m4",
+   "libelle": "diamètres de l'aller",
+   "pointille": false,
+   "points": [
+    [
+     1220.0,
+     880.0
+    ],
+    [
+     1220.0,
+     700.0
+    ],
+    [
+     1360.0,
+     700.0
+    ]
+   ]
   }
  ]
 }

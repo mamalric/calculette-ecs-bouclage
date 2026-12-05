@@ -509,7 +509,9 @@
         const choisi = this.sel && this.sel.type === "noeud" && this.sel.id === n.id;
         const etat = this.o.etatNoeud ? this.o.etatNoeud(n) : null;
         const c = col && col.noeuds ? col.noeuds[n.id] : null;
-        const cls = `noeud type-${n.type} ${choisi ? "choisi" : ""} ${this.depart === n.id ? "depart" : ""} ${!col && etat && etat.niveau ? etat.niveau : ""} ${crit && crit.noeud === n.id ? "critique" : ""} ${(conflitIds && conflitIds.has(n.id)) || anom.has("N:" + n.id) ? "conflit" : ""}`;
+        // Marque d'un nœud (calculette ECS : fin de boucle posée sur un nœud qui alimente encore des appareils)
+        const mq = n.type === "noeud" && this.o.marque ? this.o.marque(n) : null;
+        const cls = `noeud type-${n.type} ${mq ? "fin-boucle" : ""} ${choisi ? "choisi" : ""} ${this.depart === n.id ? "depart" : ""} ${!col && etat && etat.niveau ? etat.niveau : ""} ${crit && crit.noeud === n.id ? "critique" : ""} ${(conflitIds && conflitIds.has(n.id)) || anom.has("N:" + n.id) ? "conflit" : ""}`;
         const g = el("g", { class: cls, "data-noeud": n.id }, gG);
         const sty = c ? `stroke:${c}` : null;
         if (n.type === "source") {
@@ -545,6 +547,7 @@
           el("circle", { cx: p.x, cy: p.y, r: 6, class: "forme", style: sty }, g);
           el("circle", { cx: p.x, cy: p.y, r: 14, class: "prise" }, g);
           obstacles.push(rect(p.x - 7, p.y - 7, p.x + 7, p.y + 7));
+          if (mq) { const m = el("g", { class: "marque", transform: `translate(${p.x - 27} ${p.y - 27}) scale(0.75)` }, g); m.innerHTML = mq; obstacles.push(rect(p.x - 27, p.y - 27, p.x - 9, p.y - 9)); }
           if (n.nom) {
             const t = el("text", { x: p.x + 9, y: p.y - 9, class: "nom petit" }, g); t.textContent = n.nom;
             obstacles.push(rect(p.x + 8, p.y - 19, p.x + 10 + n.nom.length * 5.8, p.y - 6));

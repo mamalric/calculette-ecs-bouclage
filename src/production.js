@@ -5,7 +5,8 @@
    Global ECS_PRODUCTION. */
 (function (racine) {
   "use strict";
-  const E = racine.EN12831_3;
+  // Dans Node (pilotage par une IA, tests), le moteur se charge par require ; le dessin reste propre à la page.
+  const E = racine.EN12831_3 || (typeof require !== "undefined" ? require("./en12831_3.js") : null);
   const VOLUMES = [100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000];
   const TYPES = { charge: "stockage à charge", melange: "stockage mélangé", instantanee: "production sans stockage" };
   const $ = id => document.getElementById(id);
@@ -545,5 +546,7 @@
     return { etat: ko ? "ko" : "ok", ico: "thermometre", texte: `${fmt(res.retenu.volume)} l, ${f1(res.retenu.puissance)} kW`, titre: "Stockage et puissance du générateur (NF EN 12831-3)", onglet: "production" };
   }
 
-  racine.ECS_PRODUCTION = { defaut, normaliser, calculer, brancher, remplir, afficher, note, conclusion, synthese, pastille, hypotheses, VOLUMES, svgCourbes, svgProfil };
+  const API = { defaut, normaliser, calculer, brancher, remplir, afficher, note, conclusion, synthese, pastille, hypotheses, VOLUMES, svgCourbes, svgProfil, CATALOGUE, TYPES };
+  if (typeof module !== "undefined" && module.exports) module.exports = API;
+  else racine.ECS_PRODUCTION = API;
 })(this);

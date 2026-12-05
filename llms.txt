@@ -1,0 +1,60 @@
+# Calculette ECS et Bouclage (outil B27)
+
+> Eau chaude sanitaire : besoins et production selon la NF EN 12831-3 (juillet 2017), distribution de la production aux appareils selon le NF DTU 60.11 P1-1 (août 2013), maintien en température (réseau bouclé, ruban chauffant ou sans maintien) selon le NF DTU 60.11 P1-2 (août 2013). Un agent peut calculer, contrôler la conformité et produire la note de calcul : mêmes outils dans la page (window.B27 et WebMCP), en Node et par un serveur MCP local.
+
+Base URL: https://mamalric.github.io/calculette-ecs-bouclage/
+
+Outil d'aide au dimensionnement à usage professionnel : il ne remplace pas le jugement de l'ingénieur, qui vérifie les hypothèses et signe la note. Rien n'est envoyé à un serveur : le calcul tourne dans le navigateur ou dans Node.
+
+## Trois façons de piloter
+
+1. Agent qui pilote un navigateur : ouvrir `ecs.html`, puis en JavaScript `B27.outils()` pour la liste et `await B27.appeler(nom, entree)` pour lancer un outil. Raccourcis : `B27.exemple()`, `B27.calculer(reseau)`, `B27.repriseEauFroide(reseauEauFroide, garder)`, `B27.charger(reseau)`, `B27.lire()`, `B27.restaurer()`, `B27.note({ sortie: "ouvrir" })`. Dans un navigateur qui propose WebMCP, les mêmes outils sont déclarés par `document.modelContext.registerTool`.
+2. Agent qui exécute du code : copier les fichiers de `src/` d'une copie du dépôt dans un même dossier, puis `node -e "const IA = require('./api_ia.js'); console.log(JSON.stringify(IA.calculer(IA.exemple()).resume, null, 1))"`. Fonctions : `IA.catalogue()`, `IA.exemple()`, `IA.calculer(reseau)` (rend `{ reseau, resultat, resume }` : le projet complété, le résultat brut et le résumé, seul à lire), `IA.repriseEauFroide({ reseau_eau_froide, garder })`.
+3. Serveur MCP local (transport stdio, MCP 2026-07-28 et 2025-11-25) : cloner le dépôt https://github.com/mamalric/calculette-ecs-bouclage puis `claude mcp add calculette-ecs -- node <dossier>/src/mcp_serveur.js`.
+
+## Outils
+
+- `ecs_catalogue` : appareils d'eau chaude (identifiants, débits du tableau 1), appareils en eau froide seule à exclure, matériaux et tubes, modes, types de bâtiment, postes de besoin.
+- `ecs_exemple` : un projet complet au bon format, à recopier.
+- `ecs_calculer { reseau }` : distribution (débits de pointe, diamètres, vitesses, pertes de charge, pressions), maintien en température (boucles, retours, températures, circulateur, équilibrage ; ruban ; volumes sans maintien) et production (besoins, volume, puissance).
+- `ecs_reprise_eau_froide { reseau_eau_froide, garder }` : convertit un réseau de la Calculette Eau froide (niveaux, tracé, appareils) en projet d'eau chaude, sans les appareils en eau froide seule.
+- Dans la page seulement : `ecs_lire`, `ecs_charger { reseau }`, `ecs_restaurer`, `ecs_note { affaire, sortie }`.
+
+Chaque calcul rend un résumé : `conforme`, `verdict`, `distribution`, `maintien`, `production`, valeurs en unités explicites (`q_ls`, `di_mm`, `v_ms`, `debit_bouclage_lh`, `hmt_kpa`, `volume_l`, `puissance_kw`...), `alertes` qui citent leur texte (`source`), `hypotheses`, `erreurs` et `completions` (valeurs prises par défaut ou déduites).
+
+## Format d'un projet
+
+Le schéma JSON complet de chaque champ est dans `b27-outil.json` (outil `ecs_calculer`).
+
+- Réseau ramifié de la production aux appareils : `noeuds` (`id`, `type` : `source` pour la production, une seule ; `noeud` ; `groupe`) et `troncons` (`de` côté production, `vers`, `longueur` développée en m). Les coordonnées `x`, `y` sont facultatives.
+- Niveaux : `parametres.etages` du bas vers le haut avec leur `altitude` en m ; `etage` d'un nœud est l'indice du niveau. Un tronçon qui change de niveau est une colonne (1,5 m/s), les autres de la distribution (2 m/s), § 3.1 du NF DTU 60.11 P1-1.
+- Appareils : `appareils` d'un groupe compte chaque appareil d'eau chaude par l'identifiant du catalogue ; `nombre` multiplie le groupe ; `seul: true` pour un appareil seul. WC et urinoirs sont en eau froide seule : ils ne vont pas dans un projet d'eau chaude.
+- Bouclage : en `parametres.mode` `boucle`, marquer la fin de chaque boucle par `finBoucle: true` sur un nœud (son retour part de là ; ce qu'il alimente encore est en antenne, 8 m et 3 litres au plus). Un `groupe` sans `appareils` est une fin de boucle en bout de ligne (ancienne saisie). Le diamètre de l'aller vient de la distribution quand des appareils sont en aval, sauf `tube` imposé sur le tronçon.
+- Production : `production.postes` (clés du catalogue, `n`, `surface` pour les logements), `type` (`charge`, `melange`, `instantanee`), `volume` en l, `puissance` en kW (vide : la plus petite qui assure les besoins).
+- Pression : `parametres.distribution.pression` (bar au départ de la production, en pointe) ; vide, l'outil rend la pression nécessaire au départ pour garder 3 m au point de puisage le plus défavorisé.
+
+## Déroulé type
+
+1. Lire `ecs_catalogue` et `ecs_exemple`.
+2. Décrire le projet, ou reprendre le réseau d'eau froide par `ecs_reprise_eau_froide` puis marquer les fins de boucle et ajouter les besoins.
+3. `ecs_calculer`, corriger les erreurs, rapporter le verdict, les alertes et les completions à l'utilisateur.
+4. Note de calcul : dans la page, `ecs_charger` puis `ecs_note`. L'indice de la note ne change qu'à une nouvelle diffusion.
+
+## Règles pour l'agent
+
+- Ne jamais rendre un débit, un diamètre, un volume ou une puissance sans le verdict, les alertes et les valeurs prises par défaut.
+- Les hypothèses (pertes singulières, températures, calorifuges, pression au départ, usage, appareils en eau chaude) sont des choix de l'ingénieur : les lui faire confirmer.
+- `charger` remplace le scénario saisi par l'utilisateur dans la page ; `restaurer` le remet.
+
+## Documents
+
+- [Description des outils](b27-outil.json): noms, rôles et schémas JSON des entrées, page, moteurs, serveur MCP
+- [Calculette](ecs.html): production, distribution et maintien en température
+- [Module des outils](src/api_ia.js): schéma, calcul et résumé, page et Node
+- [Projet et calcul complet](src/modele_ecs.js): commun à la page et aux outils
+- [Moteur NF DTU 60.11 P1-1](src/dtu6011_p11.js): distribution de l'eau chaude
+- [Moteur NF DTU 60.11 P1-2](src/dtu6011_p12.js): réseaux bouclés et tracés
+- [Moteur NF EN 12831-3](src/en12831_3.js): besoins et production
+- [Serveur MCP](src/mcp_serveur.js): stdio, sans dépendance
+- [Partie commune](src/pilotage_ia.js): window.B27, WebMCP et serveur MCP, communs aux outils B27
+- [Cadre normatif](docs/cadre-normatif.md): textes, valeurs et choix d'interprétation

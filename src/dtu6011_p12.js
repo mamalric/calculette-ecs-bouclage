@@ -207,8 +207,10 @@
     const role = {};
     for (const t of ordre) role[t.id] = mode === "tracage" ? "trace" : mode === "sans" ? "antenne"
       : F[t.vers].length >= 2 ? "collecteur" : F[t.vers].length === 1 ? "boucle" : "antenne";
-    if (mode === "boucle") for (const id of vus) if (parId[id].type === "boucle" && enfants[id].length)
-      erreurs.push("La fin de boucle " + nomN(id) + " alimente d'autres tronçons : une fin de boucle est en bout de ligne.");
+    // Une fin de boucle peut encore alimenter des antennes (vers les appareils, distribution
+    // saisie) ; elle ne peut pas alimenter une autre boucle.
+    if (mode === "boucle") for (const id of vus) if (parId[id].type === "boucle" && enfants[id].some(t => vus.has(t.vers) && F[t.vers].length))
+      erreurs.push("La fin de boucle " + nomN(id) + " alimente une autre boucle : une fin de boucle n'a que des antennes en aval.");
 
     // Aller : tubes et coefficient Ul (formule 1) ; une antenne n'a besoin que de son diamètre.
     let tubesDefaut = 0;
@@ -292,7 +294,7 @@
     }
 
     // ---------------- Réseau bouclé
-    const finsIds = [...vus].filter(id => parId[id].type === "boucle" && !enfants[id].length);
+    const finsIds = [...vus].filter(id => parId[id].type === "boucle");
     if (!finsIds.length) { erreurs.push("Aucune fin de boucle : marquez sur le synoptique la fin de chaque boucle, d'où part son retour."); return sortie({ troncons: lignes, antennes }); }
     if (erreurs.length) return sortie({ troncons: lignes, antennes });
     const maint = ordre.filter(t => role[t.id] !== "antenne");

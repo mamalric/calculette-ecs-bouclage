@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Calculette ECS et bouclage</title>
-<meta name="description" content="Eau chaude sanitaire : besoins et production selon la NF EN 12831-3, réseau bouclé selon le NF DTU 60.11 P1-2 : débits de bouclage, diamètres des retours, températures, pertes thermiques et hauteur manométrique du circulateur, saisis sur un synoptique.">
+<meta name="description" content="Eau chaude sanitaire : besoins et production selon la NF EN 12831-3, distribution de la production aux appareils selon le NF DTU 60.11 P1-1, réseau bouclé selon le NF DTU 60.11 P1-2 : débits de pointe, diamètres, pertes de charge, débits de bouclage, diamètres des retours, températures et circulateur, saisis sur un synoptique.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237da32f'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z'/%3E%3Cpath d='M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97'/%3E%3C/g%3E%3C/svg%3E">
 <meta name="theme-color" content="#7da32f">
-<link rel="stylesheet" href="src/style.css?v=12">
+<link rel="alternate" type="text/markdown" href="llms.txt" title="Pilotage par une IA">
+<link rel="describedby" type="application/json" href="b27-outil.json">
+<link rel="stylesheet" href="src/style.css?v=14">
 <script>try{var t=localStorage.getItem('calculette_ecs_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
 </head>
 <body>
@@ -15,7 +17,7 @@
   <span class="logo" data-ico="boucle" data-ico-taille="20"></span>
   <div class="titre">
     <h1>Calculette ECS et bouclage</h1>
-    <span class="sub">Production selon la NF EN 12831-3 (juillet 2017), maintien en température selon le NF DTU 60.11 P1-2 (août 2013)</span>
+    <span class="sub">Production selon la NF EN 12831-3 (juillet 2017), distribution selon le NF DTU 60.11 P1-1 et maintien en température selon le NF DTU 60.11 P1-2 (août 2013)</span>
   </div>
   <span class="espace"></span>
   <div class="actions noprint">
@@ -58,6 +60,31 @@
   <div class="modale-corps">
     <textarea class="synthese" id="txtSynthese" readonly aria-label="Synthèse du calcul"></textarea>
     <p class="hint">Texte brut, à coller dans un mail ou une note. Les valeurs suivent les saisies en cours.</p>
+  </div>
+</dialog>
+
+<dialog id="dlgAppareils" class="modale noprint" aria-labelledby="dlgAppareilsTitre">
+  <div class="modale-tete">
+    <h2 id="dlgAppareilsTitre" data-ico="plus" data-ico-taille="15">Appareils de <span id="bibliCible"></span></h2>
+    <span class="espace"></span>
+    <button type="button" class="btn petit" id="btnBibliFin">Terminé</button>
+    <button type="button" class="bouton-icone" id="btnBibliFermer" data-ico="fermer" aria-label="Fermer"></button>
+  </div>
+  <div class="modale-corps">
+    <p class="hint" id="bibliAide" style="margin:0 0 14px"></p>
+    <div id="bibliCorps"></div>
+  </div>
+</dialog>
+
+<dialog id="dlgReprise" class="modale noprint" aria-labelledby="dlgRepriseTitre">
+  <div class="modale-tete">
+    <h2 id="dlgRepriseTitre" data-ico="ouvrir" data-ico-taille="15">Reprendre un réseau de la Calculette Eau froide</h2>
+    <span class="espace"></span>
+    <button type="button" class="bouton-icone" id="btnRepriseFermer" data-ico="fermer" aria-label="Fermer"></button>
+  </div>
+  <div class="modale-corps">
+    <div id="repriseCorps"></div>
+    <div class="boutons-modale"><button type="button" class="btn sec" id="btnRepriseAnnuler">Annuler</button><button type="button" class="btn" id="btnRepriseOk" data-ico="succes">Reprendre ce réseau</button></div>
   </div>
 </dialog>
 
@@ -117,6 +144,13 @@
               <div class="fld" id="fldPonct"><label for="pPonct" data-aide="ponctuelles">Organes du circuit (clapet, filtre)</label><div class="ligne"><input id="pPonct" type="number" step="0.5" min="0"><span class="unite">kPa</span></div></div>
             </div>
             <label class="case" style="margin:14px 0 0"><input type="checkbox" id="pExistant"> <span data-aide="existant">Travaux sur l'existant, canalisations hors du volume chauffé</span></label>
+            <hr class="sep">
+            <h3 class="sous-titre-panel"><span data-aide="distribution11">Distribution, de la production aux appareils</span></h3>
+            <div class="grid3">
+              <div class="fld"><label for="pDistP" data-aide="pression">Pression au départ, en pointe</label><div class="ligne"><input id="pDistP" type="number" step="0.1" min="0" placeholder="facultatif"><span class="unite">bar</span></div></div>
+              <div class="fld"><label for="pDistPs" data-aide="pression">Pression statique au départ</label><div class="ligne"><input id="pDistPs" type="number" step="0.1" min="0" placeholder="facultatif"><span class="unite">bar</span></div></div>
+            </div>
+            <label class="case" style="margin:12px 0 0"><input type="checkbox" id="pTous"> <span data-aide="tous">Tous les lavabos et toutes les douches peuvent fonctionner ensemble</span></label>
           </div>
         </div>
         <div class="panel">
@@ -227,7 +261,8 @@
     <div class="grille synoptique">
       <div>
         <div class="panel">
-          <h2 data-ico="reseau">Synoptique du réseau<span class="droite"><button type="button" class="btn sec petit" id="bCadrer" data-ico="cadrer" title="Voir tout le réseau">Cadrer</button></span></h2>
+          <h2 data-ico="reseau">Synoptique du réseau<span class="droite"><button type="button" class="btn sec petit" id="bRepriseEF" data-ico="ouvrir" title="Reprendre les niveaux, les appareils et le tracé d'un réseau enregistré par la Calculette Eau froide">Reprendre Eau froide</button><button type="button" class="btn sec petit" id="bCadrer" data-ico="cadrer" title="Voir tout le réseau">Cadrer</button></span></h2>
+          <input type="file" id="fichierEF" accept=".json,application/json" hidden>
           <div class="body">
             <div class="outils">
               <div class="segments" role="group" aria-label="Outil">
@@ -235,9 +270,11 @@
                 <button type="button" data-outil="tracer" title="Tracer des traits droits, horizontaux ou verticaux, de nœud en nœud">Tracer</button>
               </div>
               <button type="button" class="btn sec petit" data-action="inserer" data-ico="plus" title="Pose un nœud au milieu du tronçon sélectionné">Nœud sur le tronçon</button>
-              <button type="button" class="btn sec petit" data-action="seul" data-ico="boucle" id="bFin" title="Le nœud en bout de ligne sélectionné devient la fin d'une boucle : son retour part de là">Fin de boucle</button>
+              <button type="button" class="btn sec petit" data-action="groupe" data-ico="plus" title="Transforme le nœud en bout de ligne sélectionné en groupe d'appareils (une salle d'eau, un logement)">Appareils</button>
+              <button type="button" class="btn sec petit" id="bSeul" data-action="seul" data-ico="plus" title="Transforme le nœud en bout de ligne sélectionné en un appareil seul : un évier, un lavabo">Appareil seul</button>
+              <button type="button" class="btn sec petit" id="bFin" data-ico="boucle" title="Le nœud sélectionné devient la fin d'une boucle : son retour part de là ; ce qu'il alimente encore est en antenne">Fin de boucle</button>
               <label class="affichage">Couleurs <select id="affichage" aria-label="Couleurs du synoptique">
-                <option value="critique">Circuit le plus défavorisé</option><option value="role">Rôle des tronçons</option><option value="temperature">Température</option><option value="debit">Débit</option><option value="vitesse">Vitesse</option><option value="materiau">Matériau</option>
+                <option value="critique">Boucle la plus défavorisée</option><option value="critiqueDist">Appareils les plus défavorisés</option><option value="role">Rôle des tronçons</option><option value="temperature">Température</option><option value="debit">Débit de bouclage</option><option value="vitesse">Vitesse de bouclage</option><option value="debitDist">Débit de pointe</option><option value="vitesseDist">Vitesse de pointe</option><option value="materiau">Matériau</option>
               </select></label>
               <span class="aide" id="aideOutil"></span>
             </div>
@@ -271,6 +308,18 @@
     <div class="panel">
       <h2 data-ico="reseau">Schéma de principe</h2>
       <div class="body"><div class="schema" id="zoneSchema"></div><div class="legende" id="legSchema"></div><p class="hint">Schéma de principe de la production et du maintien en température retenus, sans échelle ; le réseau lui-même est sur le synoptique.</p></div>
+    </div>
+    <div class="panel" id="blocDistribution">
+      <h2 data-ico="tuyau">Distribution, de la production aux appareils<span class="droite"><button type="button" class="btn sec petit" id="bVoirCritiqueDist" data-ico="reseau">Voir les appareils les plus défavorisés</button></span></h2>
+      <div class="body">
+        <div class="chiffres" id="chiffresDist"></div>
+        <h3 style="margin-top:14px">Groupes d'appareils</h3>
+        <div class="tableau"><table class="res" id="tabGroupes"></table></div>
+        <h3 style="margin-top:16px">Tronçons de l'aller</h3>
+        <div class="tableau"><table class="res" id="tabDist"></table></div>
+        <div id="critiqueDist"></div>
+        <p class="hint">Débits du tableau 1 et coefficient de simultanéité du § 3.2.2, diamètres par la figure 1 (un seul groupe en aval) ou par les vitesses du § 3.1, pertes de charge par la formule de l'eau chaude du § 3.2.1.3 : NF DTU 60.11 P1-1 (août 2013). Un tronçon qui change de niveau est une colonne.</p>
+      </div>
     </div>
     <div class="panel" id="blocBoucles">
       <h2 data-ico="boucle">Boucles et équilibrage<span class="droite"><button type="button" class="btn sec petit" id="bVoirCritique" data-ico="reseau">Voir le circuit le plus défavorisé</button></span></h2>
@@ -307,19 +356,25 @@
 </main>
 
 <footer class="pied">
-  <div>Outil d'aide au dimensionnement à usage professionnel, qui ne remplace pas le jugement de l'ingénieur. La production suit la NF EN 12831-3 et son annexe B, informative, faute d'annexe nationale. Le NF DTU 60.11 P1-2 vise les réseaux bouclés des bâtiments d'habitation et de bureaux ; ailleurs, la méthode est appliquée par extension et signalée. Méthode et sources : rouage en haut à droite.</div>
+  <div>Outil d'aide au dimensionnement à usage professionnel, qui ne remplace pas le jugement de l'ingénieur. La production suit la NF EN 12831-3 et son annexe B, informative, faute d'annexe nationale. Les NF DTU 60.11 P1-1 (distribution) et P1-2 (réseaux bouclés) visent les bâtiments d'habitation et de bureaux ; ailleurs, les méthodes sont appliquées par extension et signalées. Méthode et sources : rouage en haut à droite.</div>
   <div class="noprint">Tout le calcul se fait dans le navigateur : rien n'est envoyé ni conservé ailleurs, hormis le dernier réseau et le choix du thème, gardés dans ce navigateur.</div>
+  <div class="noprint">Pilotable par une IA (calcul, contrôle et note) : <a href="llms.txt">llms.txt</a>.</div>
 </footer>
 
-<script src="src/charte.js?v=12"></script>
-<script src="src/dtu6011_p12.js?v=12"></script>
-<script src="src/en12831_3.js?v=12"></script>
-<script src="src/production.js?v=12"></script>
-<script src="src/materiaux_svg.js?v=12"></script>
-<script src="src/synoptique.js?v=12"></script>
-<script src="src/charte_b27.js?v=12"></script>
-<script src="src/note_b27.js?v=12"></script>
-<script src="src/schema.js?v=12"></script>
-<script src="src/ecs.js?v=12"></script>
+<script src="src/charte.js?v=14"></script>
+<script src="src/dtu6011_p12.js?v=14"></script>
+<script src="src/dtu6011_p11.js?v=14"></script>
+<script src="src/appareils_svg.js?v=14"></script>
+<script src="src/en12831_3.js?v=14"></script>
+<script src="src/production.js?v=14"></script>
+<script src="src/modele_ecs.js?v=14"></script>
+<script src="src/materiaux_svg.js?v=14"></script>
+<script src="src/synoptique.js?v=14"></script>
+<script src="src/charte_b27.js?v=14"></script>
+<script src="src/note_b27.js?v=14"></script>
+<script src="src/schema.js?v=14"></script>
+<script src="src/pilotage_ia.js?v=14"></script>
+<script src="src/api_ia.js?v=14"></script>
+<script src="src/ecs.js?v=14"></script>
 </body>
 </html>
