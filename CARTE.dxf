@@ -14709,7 +14709,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -14765,7 +14765,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -14869,7 +14869,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -15003,7 +15003,7 @@ C-5A4A52
 100
 AcDbText
  10
-428.85907949790794
+394.1883682008368
  20
 -375.6986715481172
  30
@@ -15011,7 +15011,7 @@ AcDbText
  40
 7.92
   1
-valeurs de la v24
+besoins, profils, pointes, vérifiés
   7
 CARTE_ITALIQUE
  72
@@ -17069,7 +17069,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbPolyline
  90
@@ -17125,7 +17125,7 @@ HATCH
 100
 AcDbEntity
   8
-C-F7E9D2
+C-E3ECE5
 100
 AcDbHatch
  10
@@ -17229,7 +17229,7 @@ LWPOLYLINE
 100
 AcDbEntity
   8
-C-C8892A
+C-5B8266
 100
 AcDbPolyline
  90
@@ -17363,7 +17363,7 @@ C-5A4A52
 100
 AcDbText
  10
-409.23857740585777
+398.32510460251046
  20
 -575.6986715481172
  30
@@ -17371,7 +17371,7 @@ AcDbText
  40
 7.92
   1
-v24, à reprendre en page
+pertes de distribution, vérifiée
   7
 CARTE_ITALIQUE
  72

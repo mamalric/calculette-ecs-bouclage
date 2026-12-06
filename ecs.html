@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#7da32f">
 <link rel="alternate" type="text/markdown" href="llms.txt" title="Pilotage par une IA">
 <link rel="describedby" type="application/json" href="b27-outil.json">
-<link rel="stylesheet" href="src/style.css?v=16">
+<link rel="stylesheet" href="src/style.css?v=18">
 <script>try{var t=localStorage.getItem('calculette_ecs_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
 </head>
 <body>
@@ -223,9 +223,18 @@
             </div>
             <hr class="sep">
             <div class="grid2">
-              <div class="fld"><label for="prDist" data-aide="distribution">Pertes de distribution</label><select id="prDist" data-pr="distMode"><option value="bouclage">Celles du bouclage (synoptique)</option><option value="saisie">Saisies</option><option value="aucune">Non comptées</option></select></div>
+              <div class="fld"><label for="prDist" data-aide="distribution">Pertes de distribution</label><select id="prDist" data-pr="distMode"><option value="bouclage">Celles du bouclage (synoptique)</option><option value="estimation">Estimation rapide (avant-projet, guide COSTIC)</option><option value="saisie">Saisies</option><option value="aucune">Non comptées</option></select></div>
               <div class="fld" id="fldDistW"><label for="prDistW">Pertes saisies</label><div class="ligne"><input id="prDistW" data-pr="distW" type="number" step="10" min="0"><span class="unite">W</span></div></div>
               <p class="hint pleine" id="distInfo" style="margin:0"></p>
+            </div>
+            <div class="grid3" id="blocEstimation" style="margin-top:12px">
+              <div class="fld pleine"><label for="prEstArchi" data-aide="estimation">Architecture (longueurs estimées en colonnes montantes)</label><select id="prEstArchi" data-pr="estArchi"></select></div>
+              <div class="fld"><label for="prEstLa">Longueur de l'aller</label><div class="ligne"><input id="prEstLa" data-pr="estLa" type="number" step="5" min="0"><span class="unite">m</span></div></div>
+              <div class="fld"><label for="prEstDea">Diamètre extérieur moyen de l'aller</label><div class="ligne"><input id="prEstDea" data-pr="estDea" type="number" step="1" min="0"><span class="unite">mm</span></div></div>
+              <div class="fld"><label for="prEstClasse">Classe d'isolation</label><select id="prEstClasse" data-pr="estClasse"><option value="1">Classe 1</option><option value="2">Classe 2</option><option value="3">Classe 3</option><option value="4">Classe 4</option><option value="5">Classe 5</option><option value="6">Classe 6</option></select></div>
+              <div class="fld"><label for="prEstLr">Longueur du retour</label><div class="ligne"><input id="prEstLr" data-pr="estLr" type="number" step="5" min="0"><span class="unite">m</span></div></div>
+              <div class="fld"><label for="prEstDer">Diamètre extérieur moyen du retour</label><div class="ligne"><input id="prEstDer" data-pr="estDer" type="number" step="1" min="0"><span class="unite">mm</span></div></div>
+              <div class="fld"><label for="prEstTa">Ambiance minimale traversée</label><div class="ligne"><input id="prEstTa" data-pr="estTa" type="number" step="1" min="-10" max="40"><span class="unite">°C</span></div></div>
             </div>
           </div>
         </div>
@@ -361,20 +370,21 @@
   <div class="noprint">Pilotable par une IA (calcul, contrôle et note) : <a href="llms.txt">llms.txt</a>.</div>
 </footer>
 
-<script src="src/charte.js?v=16"></script>
-<script src="src/dtu6011_p12.js?v=16"></script>
-<script src="src/dtu6011_p11.js?v=16"></script>
-<script src="src/appareils_svg.js?v=16"></script>
-<script src="src/en12831_3.js?v=16"></script>
-<script src="src/production.js?v=16"></script>
-<script src="src/modele_ecs.js?v=16"></script>
-<script src="src/materiaux_svg.js?v=16"></script>
-<script src="src/synoptique.js?v=16"></script>
-<script src="src/charte_b27.js?v=16"></script>
-<script src="src/note_b27.js?v=16"></script>
-<script src="src/schema.js?v=16"></script>
-<script src="src/pilotage_ia.js?v=16"></script>
-<script src="src/api_ia.js?v=16"></script>
-<script src="src/ecs.js?v=16"></script>
+<script src="src/charte.js?v=18"></script>
+<script src="src/dtu6011_p12.js?v=18"></script>
+<script src="src/dtu6011_p11.js?v=18"></script>
+<script src="src/appareils_svg.js?v=18"></script>
+<script src="src/en12831_3.js?v=18"></script>
+<script src="src/costic.js?v=18"></script>
+<script src="src/production.js?v=18"></script>
+<script src="src/modele_ecs.js?v=18"></script>
+<script src="src/materiaux_svg.js?v=18"></script>
+<script src="src/synoptique.js?v=18"></script>
+<script src="src/charte_b27.js?v=18"></script>
+<script src="src/note_b27.js?v=18"></script>
+<script src="src/schema.js?v=18"></script>
+<script src="src/pilotage_ia.js?v=18"></script>
+<script src="src/api_ia.js?v=18"></script>
+<script src="src/ecs.js?v=18"></script>
 </body>
 </html>

@@ -7,6 +7,8 @@
   "use strict";
   // Dans Node (pilotage par une IA, tests), le moteur se charge par require ; le dessin reste propre à la page.
   const E = racine.EN12831_3 || (typeof require !== "undefined" ? require("./en12831_3.js") : null);
+  // Guides ADEME/COSTIC, en option non normative (besoins, profils, pointes, estimation du bouclage)
+  const C = racine.ECS_COSTIC || (typeof require !== "undefined" ? require("./costic.js") : null);
   const VOLUMES = [100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000];
   const TYPES = { charge: "stockage à charge", melange: "stockage mélangé", instantanee: "production sans stockage" };
   const $ = id => document.getElementById(id);
@@ -26,17 +28,24 @@
       generateur: "chaudiereSol", delai: 6, position: "vertical", tCharge: 70, puissanceEchangeur: "",
       qsbMode: "defaut", conduites: 2, qsb: "", sWatts: "",
       distMode: "bouclage", distW: "", sommeDebits: 1, typeDebit: "logement",
+      estArchi: "colonnes", estLa: "", estDea: 28, estLr: "", estDer: 16, estClasse: 4, estTa: 20,
       volume: 500, puissance: "", existant: false };
   }
   const normaliser = pr => Object.assign(defaut(), pr || {});
 
-  /* Postes de besoin : un choix par ligne de l'annexe B, plus la saisie du projet. */
+  // Fourchette d'un besoin COSTIC : valeurs types, ou moyenne plus ou moins un écart-type
+  function plageCostic(b) { return b.et ? `${f1(b.defaut)} l plus ou moins ${f1(b.et)}` : `${f1(b.min)} à ${f1(b.max)} l`; }
+  /* Postes de besoin : un choix par ligne de l'annexe B, les valeurs des guides COSTIC en option,
+     plus la saisie du projet. */
   const CATALOGUE = [
     { groupe: "Logements (annexe B, formules B.1 à B.5)", items: [["log:collectif", "Logements collectifs"], ["log:individuel", "Logements individuels ou maisons mitoyennes"]] },
     { groupe: "Volume par unité (tableau B.4)", items: E.BESOINS_VOLUME.map(b => ["vol:" + b.id, `${b.nom} (${fmt(b.litres)} l par ${b.unite})`]) },
     { groupe: "Énergie par unité (tableau B.3)", items: E.BESOINS_ENERGIE.map(b => ["enu:" + b.id, `${b.nom} (${fmt(b.kwh, 2)} kWh par ${b.unite})`]) },
     { groupe: "Énergie par surface (tableau B.3)", items: E.BESOINS_ENERGIE.filter(b => b.whm2).map(b => ["ens:" + b.id, `${b.nom} (${fmt(b.whm2)} Wh/m² de ${b.surface})`]) },
     { groupe: "Litres par personne (tableau B.5, formule 20)", items: E.BESOINS_PERSONNE.map(b => ["per:" + b.id, `${b.nom} (${b.min} à ${b.max} l par personne)`]) },
+    ...(C ? [
+      { groupe: "Guide COSTIC habitat, non normatif (moyenne annuelle à 40 °C)", items: C.BESOINS.filter(b => b.groupe === "habitat").map(b => ["cos:" + b.id, b.nom]) },
+      { groupe: "Guide COSTIC tertiaire, non normatif (moyenne annuelle à 40 °C)", items: C.BESOINS.filter(b => b.groupe === "tertiaire").map(b => ["cos:" + b.id, `${b.nom} (${plageCostic(b)} par ${b.unite})`]) }] : []),
     { groupe: "Donnée du projet (hors annexe B)", items: [["lib:litres", "Volume journalier saisi"], ["lib:kwh", "Énergie journalière saisie"]] }
   ];
   const LIBELLES = Object.fromEntries(CATALOGUE.flatMap(g => g.items));
@@ -45,7 +54,13 @@
 
   const PROFILS_B1 = ["XXS", "XS", "S", "M", "L", "XL", "XXL"];
   const PROFILS_B2 = ["logementIndividuel", "logementCollectif", "foyerPersonnesAgees", "residenceEtudiants", "hopital"];
-  const nomProfil = pr => pr.profil === "saisi" ? "profil saisi (donnée du projet)" : `${E.PROFILS[pr.profil].nom} (NF EN 12831-3, ${E.PROFILS[pr.profil].source})`;
+  // Profils des guides COSTIC : clé "cos:<profil>", en option non normative
+  const estCostic = k => String(k || "").startsWith("cos:");
+  const profilDef = k => estCostic(k) ? (C && C.PROFILS[String(k).slice(4)]) || null : E.PROFILS[k] || null;
+  const profilOk = k => profilDef(k) || E.PROFILS.logementCollectif;
+  const nomProfil = pr => pr.profil === "saisi" ? "profil saisi (donnée du projet)"
+    : estCostic(pr.profil) ? `${profilOk(pr.profil).nom}, ${profilOk(pr.profil).jours} (${profilOk(pr.profil).source}, non normatif)`
+    : `${profilOk(pr.profil).nom} (NF EN 12831-3, ${profilOk(pr.profil).source})`;
 
   /* ---------------- calcul */
   function calculPoste(po, pr) {
@@ -81,6 +96,18 @@
       r.litres = n * lpp; r.tC = num(pr.tPuisage, E.T_PUISAGE); r.tF = num(pr.tFroide, E.T_FROIDE); r.kwh = E.energieVolume(r.litres, r.tC, r.tF);
       r.detail = `${fmt(lpp)} l par personne à la température de puisage (fourchette du tableau : ${b.min} à ${b.max} l).`;
       if (lpp < b.min || lpp > b.max) r.alerte = `${fmt(lpp)} l par personne, hors de la fourchette du tableau B.5 (${b.min} à ${b.max} l)`;
+    } else if (t === "cos") {
+      // Guides COSTIC : moyenne annuelle à 40 °C, portée au jour de pointe (non normatif)
+      const b = C && C.besoin(ref); if (!b) return r;
+      const hab = b.groupe === "habitat", par = hab ? "par logement standard et par jour" : (C.PAR[b.unite] || `par ${b.unite} et par jour`);
+      r.unite = pluriel(b.unite); r.source = b.source; r.costic = b;
+      r.param = { k: "lpp", lib: `Litres à 40 °C ${par}, moyenne annuelle`, unite: "l/j", defaut: b.defaut };
+      r.param2 = { k: "pointe", lib: "Coefficient du jour de pointe", unite: "x", defaut: b.pointe ? b.pointe.k : 1 };
+      const lpp = num(po.lpp, b.defaut), k = Math.max(0, num(po.pointe, b.pointe ? b.pointe.k : 1));
+      r.k = k; r.nLog = hab ? n : 0; r.ns = hab ? n * b.ns : 0;
+      r.litres = n * (hab ? b.ns : 1) * lpp * k; r.tC = C.T_REF; r.tF = num(pr.tFroide, E.T_FROIDE); r.kwh = E.energieVolume(r.litres, r.tC, r.tF);
+      r.detail = (hab ? `${fmt(b.ns, 1)} logement standard x ${fmt(lpp)} l à 40 °C` : `${f1(lpp)} l à 40 °C ${par}`) + `, moyenne annuelle, x ${f1(k)} pour le jour de pointe (guide COSTIC, non normatif).`;
+      if (b.min != null && (lpp < b.min || lpp > b.max)) r.alerte = `${f1(lpp)} l à 40 °C, hors de la fourchette du guide (${plageCostic(b)})`;
     } else if (ref === "litres") {
       r.unite = "l/j"; r.source = "donnée du projet"; r.saisi = true;
       r.param = { k: "tChaude", lib: "Température de ce volume", unite: "°C", defaut: 60 };
@@ -95,7 +122,7 @@
   function calculer(pr, bouclage, par) {
     const res = { postes: pr.postes.map(po => calculPoste(po, pr)), alertes: [], erreurs: [], type: pr.type };
     res.besoinJour = somme(res.postes.map(r => r.kwh));
-    res.profilX = pr.profil === "saisi" ? (pr.profilSaisi || E.PROFILS.logementCollectif.x).map(v => Math.max(0, Number(v) || 0)) : (E.PROFILS[pr.profil] || E.PROFILS.logementCollectif).x;
+    res.profilX = pr.profil === "saisi" ? (pr.profilSaisi || E.PROFILS.logementCollectif.x).map(v => Math.max(0, Number(v) || 0)) : profilOk(pr.profil).x;
     res.sommeProfil = somme(res.profilX);
     const tS = num(pr.tStockMax, 60), tF = num(pr.tFroide, E.T_FROIDE), tP = num(pr.tPuisage, E.T_PUISAGE);
     res.volumeEquivalent = res.besoinJour > 0 && tS > tF ? res.besoinJour * 3600 / (E.CW * (tS - tF)) : 0;
@@ -108,16 +135,30 @@
         res.dist = { w: 0, texte: "aucune boucle calculée sur le synoptique" };
         if (pr.postes.length) res.alertes.push({ niveau: "moyenne", texte: "Pertes du bouclage non comptées : aucune boucle n'est encore calculée sur le synoptique", source: "NF EN 12831-3, § 6.4.2.6" });
       } else res.dist = { w: 0, texte: par.mode === "tracage" ? "ruban chauffant : pertes compensées par le ruban" : "sans maintien : aucune boucle de circulation" };
+    } else if (pr.distMode === "estimation") {
+      // Estimation rapide d'avant-projet (guide COSTIC des réseaux bouclés), avant le tracé du synoptique
+      if (par.mode === "boucle") {
+        const est = res.estimation = C.estimationBouclage({ architecture: pr.estArchi, la: pr.estLa, dea: pr.estDea, lr: pr.estLr, der: pr.estDer,
+          classe: pr.estClasse, tEau: num(par.tDepart, 60), ta: pr.estTa, majoration: num(par.singulieres, 0) / 100 });
+        est.erreurs.forEach(e => res.erreurs.push(e));
+        res.dist = { w: est.total, texte: "estimation rapide d'avant-projet, guide COSTIC des réseaux bouclés" };
+        if (!est.erreurs.length) res.alertes.push({ niveau: "moyenne", texte: "Pertes du bouclage estimées en avant-projet sur des longueurs estimées (guide non normatif) : à remplacer par le calcul du synoptique une fois le réseau tracé", source: "guide COSTIC des réseaux bouclés, § 3.5.1 et fig. 15" });
+      } else res.dist = { w: 0, texte: par.mode === "tracage" ? "ruban chauffant : pertes compensées par le ruban" : "sans maintien : aucune boucle de circulation" };
     } else if (pr.distMode === "saisie") res.dist = { w: Math.max(0, num(pr.distW, 0)), texte: "pertes saisies" };
     const kwDis = res.dist.w / 1000;
 
     pr.postes.forEach((po, i) => {
       const r = res.postes[i];
-      if (r.alerte) res.alertes.push({ niveau: "moyenne", texte: `${nomPoste(po)} : ${r.alerte}`, source: "NF EN 12831-3, tableau B.5" });
+      if (r.alerte) res.alertes.push({ niveau: "moyenne", texte: `${nomPoste(po)} : ${r.alerte}`, source: r.costic ? r.source : "NF EN 12831-3, tableau B.5" });
+      if (r.costic && !r.costic.pointe && !(num(po.pointe, 0) > 1)) res.alertes.push({ niveau: "moyenne", texte: `${nomPoste(po)} : le guide ne donne pas de jour de pointe pour cet usage, coefficient à fixer (${f1(r.k)} retenu)`, source: r.source });
       if (r.saisi) res.alertes.push({ niveau: "moyenne", texte: `Besoin du poste ${nomPoste(po)} saisi, hors annexe B : donnée du projet à justifier`, source: "NF EN 12831-3, § 6.5" });
       if (r.param && r.param.k === "surface" && !(num(po.surface, 0) > 0)) res.erreurs.push(`${nomPoste(po)} : surface habitable à saisir`);
     });
+    if (res.postes.some(r => r.costic)) res.alertes.push({ niveau: "moyenne", texte: "Besoins des guides COSTIC, non normatifs : moyennes annuelles mesurées en sortie de production, portées au jour de pointe ; elles comprennent déjà une part des pertes de distribution, comptées aussi avec le bouclage", source: "guide habitat, p. 5 et 6 ; guide tertiaire, p. 6" });
     if (pr.profil === "saisi") res.alertes.push({ niveau: "moyenne", texte: "Profil horaire saisi, hors des tableaux B.1 et B.2 : donnée du projet à justifier", source: "NF EN 12831-3, § 6.5.1" });
+    if (estCostic(pr.profil)) res.alertes.push({ niveau: "moyenne", texte: String(pr.profil).startsWith("cos:habitat") ? "Profil horaire du guide COSTIC habitat, non normatif : moyenne de 32 immeubles, relevée sur la courbe du guide" : "Profil horaire du guide COSTIC tertiaire, non normatif : relevé sur un seul site, que le guide présente comme un exemple", source: profilOk(pr.profil).source });
+    // Logements des guides COSTIC : contrôle des volumes de pointe (habitat, fig. 30)
+    res.nLogCostic = somme(res.postes.map(r => r.nLog || 0)); res.nsCostic = somme(res.postes.map(r => r.ns || 0));
     if (!pr.postes.length) return res;
     if (!(res.besoinJour > 0)) { res.erreurs.push("Besoin journalier nul : saisir les quantités des postes"); return res; }
     if (!(res.sommeProfil > 0)) { res.erreurs.push("Profil horaire vide"); return res; }
@@ -138,6 +179,7 @@
         if (pe == null) res.erreurs.push("Installation existante : saisir sa puissance");
         else if (pe + 1e-9 < res.puissanceN) res.alertes.unshift({ niveau: "haute", texte: `Installation existante insuffisante : ${f1(pe)} kW pour ${fmt(res.puissanceN, 1)} kW nécessaires au débit de conception`, source: "NF EN 12831-3, § 6.4.3.5" });
       }
+      if (res.nLogCostic > 0) res.alertes.push({ niveau: "moyenne", texte: "Pointes du guide COSTIC non contrôlées : elles ne conviennent pas à une production sans stockage, qui se dimensionne sur les débits instantanés", source: "guide habitat, p. 16" });
       return res;
     }
 
@@ -185,7 +227,25 @@
     if (!res.sim.assure) res.alertes.unshift({ niveau: "haute",
       texte: `${pr.existant ? "Installation existante insuffisante : alimentation" : "Alimentation"} non assurée avec ${fmt(V)} l et ${f1(ret.puissance)} kW : il manque ${fmt(-res.sim.margeMin, 2)} kWh vers ${heure(res.sim.minuteMarge % 1440)}` + (res.minimale != null ? ` ; ${fmt(res.minimale, 1)} kW au moins pour ce volume` : ""),
       source: "NF EN 12831-3, § 6.4.3.3" });
+    controlePointes(res, ret, base, kwDis);
     return res;
+  }
+
+  /* Contrôle non normatif des logements saisis par le guide COSTIC habitat : chaque volume de pointe
+     de la fig. 30 (litres à 60 °C, eau froide à 9 °C), dans son domaine de validité, doit être fourni
+     par le stockage plein (capacité maximale moins la capacité minimale) et par le générateur après
+     son délai, pertes de distribution retranchées. */
+  function controlePointes(res, ret, base, kwDis) {
+    if (!(res.nLogCostic > 0) || !C) return;
+    const utile = ret.qMax - (res.sim.qMin || 0), p = Math.max(0, ret.puissance - kwDis);
+    res.pointesCostic = C.pointesHabitat(res.nLogCostic, res.nsCostic).map(x => {
+      const besoin = E.energieVolume(x.litres, 60, C.T_FROIDE_POINTES), dispo = utile + p * Math.max(0, x.heures - base.delai / 60);
+      return Object.assign(x, { besoin, dispo, couvert: dispo + 1e-9 >= besoin });
+    });
+    const val = res.pointesCostic.filter(x => x.valide), ko = val.filter(x => !x.couvert);
+    const duree = x => x.heures < 1 ? "10 min" : `${fmt(x.heures)} h`;
+    if (!val.length) res.alertes.push({ niveau: "moyenne", texte: `Pointes du guide COSTIC non contrôlées : ${fmt(res.nLogCostic)} logements, hors du domaine des formules (plus de 10 logements pour 10 min et de 10 logements standards pour 1 h, plus de 20 au-delà)`, source: "guide habitat, fig. 30" });
+    else if (ko.length) res.alertes.push({ niveau: "moyenne", texte: `Pointes du guide COSTIC non couvertes (contrôle non normatif) : ${ko.map(x => `${duree(x)}, ${fmt(x.besoin, 1)} kWh pour ${fmt(x.dispo, 1)} disponibles`).join(" ; ")}`, source: "guide habitat, fig. 30" });
   }
 
   /* ---------------- dessins */
@@ -263,9 +323,12 @@
     ctx = c;
     $("prProfil").innerHTML = `<optgroup label="Tableau B.1, logements (EN 50440)">${PROFILS_B1.map(k => opt(k, E.PROFILS[k].nom.replace("EN 50440, profil", "Profil"), "")).join("")}</optgroup>` +
       `<optgroup label="Tableau B.2, par catégorie de bâtiment">${PROFILS_B2.map(k => opt(k, E.PROFILS[k].nom, "")).join("")}</optgroup>` +
+      (C ? `<optgroup label="Guide COSTIC habitat, non normatif">${Object.entries(C.PROFILS).filter(([k]) => k.startsWith("habitat")).map(([k, p]) => opt("cos:" + k, p.nom, "")).join("")}</optgroup>` +
+        `<optgroup label="Guide COSTIC tertiaire, non normatif (un site par profil)">${Object.entries(C.PROFILS).filter(([k]) => !k.startsWith("habitat")).map(([k, p]) => opt("cos:" + k, `${p.nom}, ${p.jours}`, "")).join("")}</optgroup>` : "") +
       `<optgroup label="Donnée du projet">${opt("saisi", "Profil saisi (hors annexe B)", "")}</optgroup>`;
     $("prGenerateur").innerHTML = E.DELAIS_GENERATEURS.map(x => opt(x.id, `${x.nom} (${x.min} min)`, "")).join("") + opt("saisi", "Délai saisi", "");
     $("prTypeDebit").innerHTML = Object.entries(E.CONSTANTES_DEBIT).map(([k, x]) => opt(k, x.nom, "")).join("");
+    if (C) $("prEstArchi").innerHTML = C.ARCHITECTURES.map(a => opt(a.id, a.nom + (a.ecart ? ` (${a.ecart > 0 ? "+" : ""}${fmt(100 * a.ecart)} %)` : ""), "")).join("");
 
     $("bAjoutPoste").addEventListener("click", () => {
       const pr = ctx.pr(), der = pr.postes[pr.postes.length - 1];
@@ -276,7 +339,7 @@
     tab.addEventListener("change", e => {
       const el = e.target; if (el.dataset.p !== "cle") return;
       const po = ctx.pr().postes[Number(el.dataset.i)];
-      po.cle = el.value; delete po.lpp; delete po.tChaude;
+      po.cle = el.value; delete po.lpp; delete po.tChaude; delete po.pointe;
       if (po.cle.startsWith("log:") && !(num(po.surface, 0) > 0)) po.surface = 65;
       ctx.changement(true);
     });
@@ -341,13 +404,15 @@
     $("fldDelai").hidden = pr.generateur !== "saisi";
     $("fldConduites").hidden = pr.qsbMode !== "defaut"; $("fldQsb").hidden = pr.qsbMode !== "fabricant"; $("fldS").hidden = pr.qsbMode !== "s";
     $("fldDistW").hidden = pr.distMode !== "saisie";
+    $("blocEstimation").hidden = pr.distMode !== "estimation";
     $("aideType").textContent = pr.type === "charge" ? "Réservoir à zone de mélange minimale, en charge comme en décharge : charge stratifiée ou échangeur extérieur (§ 3.8). Facteur de charge 1 (tableau B.7), pas de capacité minimale."
       : pr.type === "melange" ? "Réservoir à zone de mélange prononcée pendant la charge, échangeur intérieur par exemple (§ 3.7) : la puissance transmise baisse quand le réservoir chauffe (formule 14) et une capacité minimale reste due (formule 5)."
       : "Production instantanée, sans stockage : puissance au débit de conception (§ 6.4.3.5, formule 18), débit tiré de la somme des débits de soutirage (formule B.6, tableau B.14).";
   }
 
   function lignePoste(po, r, i) {
-    const param = r.param ? `<div class="ligne"><input type="number" step="any" min="0" data-p="${r.param.k}" data-i="${i}" value="${esc(po[r.param.k] != null && po[r.param.k] !== "" ? po[r.param.k] : (r.param.defaut != null ? r.param.defaut : ""))}" aria-label="${esc(r.param.lib)}" title="${esc(r.param.lib)}"><span class="unite">${esc(r.param.unite)}</span></div>` : "";
+    const champ = p => p ? `<div class="ligne"><input type="number" step="any" min="0" data-p="${p.k}" data-i="${i}" value="${esc(po[p.k] != null && po[p.k] !== "" ? po[p.k] : (p.defaut != null ? p.defaut : ""))}" aria-label="${esc(p.lib)}" title="${esc(p.lib)}"><span class="unite">${esc(p.unite)}</span></div>` : "";
+    const param = champ(r.param) + champ(r.param2);
     return `<tr data-i="${i}"><td class="g"><select data-p="cle" data-i="${i}" aria-label="Poste de besoin">${optionsPostes(po.cle)}</select><span class="sous" data-sous="${i}">${esc(r.detail)}</span></td>
       <td class="g"><input type="text" data-p="nom" data-i="${i}" value="${esc(po.nom || "")}" placeholder="Désignation" aria-label="Désignation du poste"></td>
       <td class="g"><div class="ligne"><input type="number" step="any" min="0" data-p="n" data-i="${i}" value="${esc(po.n != null ? po.n : "")}" aria-label="Quantité"><span class="unite">${esc(r.unite)}</span></div></td>
@@ -361,7 +426,7 @@
     const tab = $("tabPostes");
     if (!pr.postes.length) { tab.innerHTML = `<tbody><tr><td class="vide">Aucun poste : ajoutez les besoins du bâtiment avec le bouton Poste.</td></tr></tbody>`; return; }
     if (complet || tab.querySelectorAll("tbody tr[data-i]").length !== pr.postes.length) {
-      tab.innerHTML = `<thead><tr><th class="g">Poste (NF EN 12831-3, annexe B)</th><th class="g">Désignation</th><th class="g">Quantité</th><th class="g">Donnée</th><th>Besoin (kWh/j)</th><th>Volume</th><th></th></tr></thead><tbody>` +
+      tab.innerHTML = `<thead><tr><th class="g">Poste (NF EN 12831-3, annexe B, ou guide COSTIC)</th><th class="g">Désignation</th><th class="g">Quantité</th><th class="g">Donnée</th><th>Besoin (kWh/j)</th><th>Volume</th><th></th></tr></thead><tbody>` +
         pr.postes.map((po, i) => lignePoste(po, res.postes[i], i)).join("") + `</tbody><tfoot>${piedPostes(res, pr)}</tfoot>`;
       return;
     }
@@ -378,7 +443,9 @@
     el.hidden = pr.profil !== "saisi";
     if (pr.profil === "saisi" && (complet || !el.children.length)) el.innerHTML = res.profilX.map((v, h) => `<label>${h} h à ${h + 1} h<input type="number" step="0.1" min="0" data-h="${h}" value="${v}" aria-label="Part de ${h} h à ${h + 1} h, en %"></label>`).join("");
     $("graphProfil").outerHTML = svgProfil(res.profilX, COUL_PAGE, true).replace("<svg ", '<svg id="graphProfil" ');
-    const src = pr.profil === "saisi" ? "Profil saisi, à justifier." : PROFILS_B1.includes(pr.profil) ? "Profil de l'EN 50440 repris au tableau B.1, pour des logements à puisages domestiques." : `Profil du tableau B.2 (${E.PROFILS[pr.profil].nom.toLowerCase()}).`;
+    const pd = profilOk(pr.profil);
+    const src = pr.profil === "saisi" ? "Profil saisi, à justifier." : estCostic(pr.profil) ? `Profil du ${pd.source}, ${pd.jours}, non normatif${String(pr.profil).startsWith("cos:habitat") ? "" : " : relevé sur un seul site, à titre d'exemple"}.`
+      : PROFILS_B1.includes(pr.profil) ? "Profil de l'EN 50440 repris au tableau B.1, pour des logements à puisages domestiques." : `Profil du tableau B.2 (${pd.nom.toLowerCase()}).`;
     $("aideProfil").textContent = `${src} Somme des parts : ${fmt(res.sommeProfil, 1)} %, ramenée à 100 % au calcul (§ 6.4.1).`;
   }
 
@@ -387,7 +454,10 @@
     dernier = res;
     afficherPostes(res, pr, complet);
     afficherProfil(res, pr, complet);
-    $("distInfo").textContent = `${fmt(res.dist.w, 0)} W : ${res.dist.texte}.`;
+    const est = res.estimation;
+    $("distInfo").textContent = est && !est.erreurs.length
+      ? `${fmt(res.dist.w, 0)} W : ${res.dist.texte}. Aller ${fmt(est.pa, 0)} W (Ul ${fmt(est.ulA, 3)} W/(m.K)), retour ${fmt(est.pr, 0)} W (Ul ${fmt(est.ulR, 3)}), classe ${est.classe}, eau à ${f1(est.dT + num(pr.estTa, 20))} °C, ambiance ${f1(num(pr.estTa, 20))} °C, pertes singulières +${fmt(100 * est.majoration)} %` + (est.architecture.ecart ? `, ${est.architecture.nom.charAt(0).toLowerCase() + est.architecture.nom.slice(1)} ${est.architecture.ecart > 0 ? "+" : ""}${fmt(100 * est.architecture.ecart)} %` : "") + "."
+      : `${fmt(res.dist.w, 0)} W : ${res.dist.texte}.`;
     if (!$("fldDelai").hidden) { /* délai saisi */ } else $("prDelaiInfo").textContent = res.delai != null ? `${fmt(res.delai)} min (tableau B.10)` : "";
     let ch = res.besoinJour > 0 ? chiffre(`${fmt(res.besoinJour, 1)} kWh/j`, res.volumeEquivalent ? `besoin journalier, soit ${fmt(res.volumeEquivalent, 0)} l à ${f1(num(pr.tStockMax, 60))} °C` : "besoin journalier") : "";
     if (res.besoinJour > 0) ch += chiffre(`${fmt(res.dist.w, 0)} W`, pr.type === "instantanee" ? "pertes de distribution, ajoutées à la puissance" : "pertes de distribution, retranchées de la puissance utile");
@@ -401,6 +471,8 @@
     $("prChiffres").innerHTML = ch;
     const al = [...res.erreurs.map(t => ({ niveau: "haute", texte: t })), ...res.alertes];
     let li = "";
+    const pc = (res.pointesCostic || []).filter(x => x.valide);
+    if (res.sim && res.sim.assure && pc.length && pc.every(x => x.couvert)) li += `<li class="ok">Pointes du guide COSTIC couvertes (contrôle non normatif) : ${pc.map(x => `${x.heures < 1 ? "10 min" : fmt(x.heures) + " h"} ${fmt(x.besoin, 1)}/${fmt(x.dispo, 1)} kWh`).join(", ")}.</li>`;
     if (res.sim && res.sim.assure) li += `<li class="ok">${pr.existant ? "Installation existante suffisante. " : ""}Alimentation assurée : la fourniture reste au-dessus des besoins${res.sim.qMin > 0 ? " augmentés de la capacité minimale" : ""}, avec une réserve minimale de ${fmt(res.sim.margeMin, 2)} kWh vers ${heure(res.sim.minuteMarge % 1440)} (§ 6.4.3.3).</li>`;
     li += al.map(a => `<li class="${a.niveau}">${esc(a.texte)}${a.source ? ` <i>(${esc(a.source)})</i>` : ""}</li>`).join("");
     if (!pr.postes.length) li = `<li class="moyenne">Ajoutez les postes de besoin du bâtiment pour dimensionner la production.</li>`;
@@ -465,15 +537,19 @@
       "Courbe des besoins minute par minute à partir du profil horaire, ramené à 100 %, le besoin de chaque heure étant réparti également sur ses 60 minutes (§ 6.4.1, formules 1 à 3)."];
     if (pr.type === "instantanee") l.push("Production sans stockage : débit de conception par la formule (B.6) et les constantes du tableau B.14, puissance efficace par la formule (18) (§ 6.4.3.5) ; les pertes du bouclage s'y ajoutent, comme la formule (13) les retranche de la puissance nominale (lecture retenue).");
     else l.push("Courbe de fourniture selon l'organigramme de la figure 14 (§ 6.4.2) : capacité maximale (formule 4) corrigée du facteur de charge (tableau B.7), mise en marche quand le contenu descend à Qsto,max (1 - hrel) (formule 10), délai de réchauffage (tableau B.10), puissance efficace nette des pertes du réservoir (formule 6) et de distribution (formules 13 et 14, § 6.4.2.9)" + (pr.type === "melange" ? ", capacité minimale à garder en stockage mélangé (formule 5)." : "."),
-      "Pertes de distribution : seuls les tronçons à boucle de circulation comptent (§ 6.4.2.6) ; ce sont les pertes du réseau bouclé calculées sur le synoptique selon le NF DTU 60.11 P1-2, sauf saisie.",
+      "Pertes de distribution : seuls les tronçons à boucle de circulation comptent (§ 6.4.2.6) ; ce sont les pertes du réseau bouclé calculées sur le synoptique selon le NF DTU 60.11 P1-2, sauf saisie ou estimation rapide d'avant-projet.",
       "Couples volume-puissance : plus petite puissance qui garde la fourniture au-dessus des besoins (§ 6.4.3.3), pertes en veille par défaut du tableau B.8 interpolé ; deux garde-fous retenus : puissance au moins égale à la pente moyenne des besoins, pertes comprises (B.3.5.2), et contrôle sur deux journées enchaînées.");
+    if (res.postes.some(r => r.costic)) l.push("Besoins des guides ADEME/COSTIC (habitat, mai 2016 ; tertiaire, septembre 2020), en option non normative : moyennes annuelles par jour en litres à 40 °C, absences comprises, mesurées en sortie de production ; multipliées par un coefficient du jour de pointe, proposé au maximum observé par le guide pour l'usage, puis converties en énergie avec l'eau froide du projet (formule 19). Les guides préviennent que leurs valeurs, plus faibles que les anciennes, peuvent sous-dimensionner une production calculée par une autre méthode (guide tertiaire, p. 6).");
+    if (estCostic(pr.profil)) l.push(`Profil horaire du ${profilOk(pr.profil).source}, en option non normative.`);
+    if (res.pointesCostic) l.push("Contrôle non normatif des logements saisis par le guide COSTIC habitat : volumes de pointe sur 10 min et sur 1 h à 8 h (fig. 30, litres à 60 °C, eau froide à 9 °C), dans le domaine de validité de chaque formule, comparés au stockage plein jusqu'à sa capacité minimale plus le générateur après son délai, pertes de distribution retranchées.");
+    if (res.estimation) l.push("Pertes du bouclage estimées en avant-projet : P = Ul L (θe - θa) sur l'aller et le retour (guide COSTIC des réseaux bouclés, février 2021, § 3.5.1), Ul au maximum de la classe d'isolation (NF EN 12828+A1, tableau C.2), eau à la température de départ sur tout le réseau (valeur majorante), pertes singulières des hypothèses ; écart de l'architecture calculé par le guide sur son immeuble de référence (fig. 15 et 16), appliqué à des longueurs estimées pour des colonnes montantes.");
     return l;
   }
 
   function lignesDonnees(res, pr) {
     const tS = num(pr.tStockMax, 60), tF = num(pr.tFroide, E.T_FROIDE), tP = num(pr.tPuisage, E.T_PUISAGE);
     const d = [["Type de production", TYPES[pr.type], pr.type === "instantanee" ? "§ 6.4.3.5" : pr.type === "charge" ? "§ 3.8" : "§ 3.7"],
-      ["Profil de puisage", pr.profil === "saisi" ? "profil saisi" : E.PROFILS[pr.profil].nom, pr.profil === "saisi" ? "donnée du projet" : "NF EN 12831-3, " + E.PROFILS[pr.profil].source],
+      ["Profil de puisage", pr.profil === "saisi" ? "profil saisi" : profilOk(pr.profil).nom + (estCostic(pr.profil) ? ", " + profilOk(pr.profil).jours : ""), pr.profil === "saisi" ? "donnée du projet" : estCostic(pr.profil) ? profilOk(pr.profil).source + ", non normatif" : "NF EN 12831-3, " + profilOk(pr.profil).source],
       ["Température de l'eau froide", f1(tF) + " °C", tF === E.T_FROIDE ? "tableau B.6" : "donnée du projet"],
       ["Température de puisage", f1(tP) + " °C", tP === E.T_PUISAGE ? "tableau B.6" : "donnée du projet"]];
     if (pr.type === "instantanee") d.push(["Somme des débits de soutirage", fmt(num(pr.sommeDebits, 0), 2) + " l/s", "points de puisage du projet"], ["Constantes du débit de conception", E.CONSTANTES_DEBIT[pr.typeDebit].nom, "tableau B.14"]);
@@ -485,6 +561,12 @@
       if (res.retenu) d.push(["Facteur de charge fl", fmt(res.retenu.fl, 2), "tableau B.7"], ["Pertes en veille qsb,sto", fmt(res.retenu.qsb, 2) + " kWh/j", res.retenu.qsbTexte]);
     }
     d.push(["Pertes de distribution", fmt(res.dist.w, 0) + " W", res.dist.texte]);
+    const est = res.estimation;
+    if (est && !est.erreurs.length) d.push(["Longueurs estimées, aller et retour", `${fmt(est.la)} m et ${fmt(est.lr)} m`, "donnée d'avant-projet"],
+      ["Diamètres extérieurs, aller et retour", `${fmt(est.dea)} mm et ${est.lr > 0 ? fmt(est.der) + " mm" : "-"}`, "donnée d'avant-projet"],
+      ["Calorifuge", `classe ${est.classe}, Ul ${fmt(est.ulA, 3)} et ${fmt(est.ulR, 3)} W/(m.K)`, "NF EN 12828+A1, tableau C.2 (maximum de la classe)"],
+      ["Eau et ambiance", `${f1(est.dT + num(pr.estTa, 20))} °C et ${f1(num(pr.estTa, 20))} °C`, "départ du bouclage sur tout le réseau, valeur majorante"],
+      ["Architecture", est.architecture.nom + (est.architecture.ecart ? ` (${est.architecture.ecart > 0 ? "+" : ""}${fmt(100 * est.architecture.ecart)} %)` : ""), "guide COSTIC des réseaux bouclés, fig. 15 et 16 (exemple)"]);
     return d;
   }
 
@@ -493,8 +575,10 @@
     n.titre2("Besoins journaliers");
     const lignes = pr.postes.map((po, i) => { const r = res.postes[i]; return [nomPoste(po), `${f1(num(po.n, 0))} ${r.unite}`, r.detail.replace(/\.$/, ""), r.litres != null ? `${fmt(r.litres, 0)} l à ${f1(r.tC)} °C` : "", fmt(r.kwh, 2)]; });
     lignes.push(["**Besoin journalier**", "", res.volumeEquivalent ? `soit ${fmt(res.volumeEquivalent, 0)} l à ${f1(num(pr.tStockMax, 60))} °C` : "", "", `**${fmt(res.besoinJour, 2)}**`]);
+    const cos = res.postes.some(r => r.costic);
     n.tableau(["Poste", "Quantité", "Base", "Volume", "Besoin (kWh/j)"], lignes, { droite: [4], largeurs: [22, 13, 39, 14, 12], total: true,
-      legende: "Valeurs de l'annexe B de la NF EN 12831-3 (juillet 2017), informative, appliquée faute d'annexe nationale ; pertes des canalisations de soutirage non comprises (tableaux B.3 et B.4)." });
+      legende: "Valeurs de l'annexe B de la NF EN 12831-3 (juillet 2017), informative, appliquée faute d'annexe nationale ; pertes des canalisations de soutirage non comprises (tableaux B.3 et B.4)." +
+        (cos ? " Postes des guides ADEME/COSTIC, non normatifs : moyennes annuelles mesurées en sortie de production, à 40 °C, portées au jour de pointe ; elles comprennent une part des pertes de distribution." : "") });
     n.titre2("Profil de puisage");
     n.para(`Profil retenu : **${nomProfil(pr)}**, ramené à 100 % du besoin journalier (§ 6.4.1).`);
     n.figureSvg(svgProfil(res.profilX, COUL_NOTE, false), "Profil horaire de puisage, en % du besoin journalier.");
@@ -513,6 +597,12 @@
     if (res.couples) n.tableau(["Volume (l)", "Facteur de charge", "Pertes en veille (kWh/j)", "Capacité maximale (kWh)", "Puissance minimale (kW)"],
       res.couples.map(c => [(res.retenu && c.volume === res.retenu.volume ? "**" + fmt(c.volume) + "**" : fmt(c.volume)), c.fl != null ? fmt(c.fl, 2) : "", c.qsb != null ? fmt(c.qsb, 2) : "", c.qMax != null ? fmt(c.qMax, 1) : "", c.puissance != null ? fmt(c.puissance, 1) : (c.qsb == null ? "pertes en veille du fabricant" : "aucune")]),
       { droite: [0, 1, 2, 3, 4], largeurs: [16, 18, 22, 22, 22], legende: "Couples volume-puissance qui assurent l'alimentation sur la journée (§ 6.4.3.3), pertes en veille par défaut du tableau B.8. En gras, le volume retenu." });
+    if (res.pointesCostic) {
+      n.titre2("Contrôle des pointes du guide COSTIC (non normatif)");
+      n.tableau(["Durée", "Formule", "Volume à 60 °C (l)", "Besoin (kWh)", "Disponible (kWh)", "Résultat"],
+        res.pointesCostic.map(x => [x.heures < 1 ? "10 min" : fmt(x.heures) + " h", `${x.formule}, ${x.base === "n" ? "n" : "Ns"} = ${fmt(x.x, 1)}`, fmt(x.litres, 0), fmt(x.besoin, 1), fmt(x.dispo, 1), !x.valide ? "hors domaine" : x.couvert ? "couvert" : "**non couvert**"]),
+        { droite: [2, 3, 4], largeurs: [10, 30, 16, 14, 16, 14], legende: `Volumes de pointe du logement collectif, eau froide à 9 °C (guide ADEME/COSTIC habitat, mai 2016, fig. 30) : ${fmt(res.nLogCostic)} logements, ${fmt(res.nsCostic, 1)} logements standards. Disponible : stockage plein jusqu'à sa capacité minimale, plus le générateur après son délai, pertes de distribution retranchées.` });
+    }
     if (res.sim) n.figureSvg(svgCourbes(res, COUL_NOTE, false), `Courbes cumulées de la journée pour ${fmt(res.retenu.volume)} l et ${f1(res.retenu.puissance)} kW : la fourniture (rouge) reste au-dessus des besoins (bleu)` + (res.sim.qMin > 0 ? " augmentés de la capacité minimale (tirets)" : "") + " ; en pied, les périodes de marche du générateur.");
   }
 
@@ -530,7 +620,7 @@
 
   function synthese(res, pr) {
     if (!pr.postes.length) return [];
-    const L = [`Besoins : ${fmt(res.besoinJour, 1)} kWh/j${res.volumeEquivalent ? ` (soit ${fmt(res.volumeEquivalent, 0)} l à ${f1(num(pr.tStockMax, 60))} °C)` : ""}, profil ${pr.profil === "saisi" ? "saisi" : E.PROFILS[pr.profil].nom}. Méthode : NF EN 12831-3 (juillet 2017).`];
+    const L = [`Besoins : ${fmt(res.besoinJour, 1)} kWh/j${res.volumeEquivalent ? ` (soit ${fmt(res.volumeEquivalent, 0)} l à ${f1(num(pr.tStockMax, 60))} °C)` : ""}, profil ${pr.profil === "saisi" ? "saisi" : profilOk(pr.profil).nom}. Méthode : NF EN 12831-3 (juillet 2017).`];
     for (let i = 0; i < pr.postes.length; i++) L.push(`- ${nomPoste(pr.postes[i])} : ${f1(num(pr.postes[i].n, 0))} ${res.postes[i].unite}, ${fmt(res.postes[i].kwh, 2)} kWh/j`);
     const c = conclusion(res, pr);
     if (c) L.push("Production : " + c.replace(/\*\*/g, ""));
@@ -546,7 +636,10 @@
     return { etat: ko ? "ko" : "ok", ico: "thermometre", texte: `${fmt(res.retenu.volume)} l, ${f1(res.retenu.puissance)} kW`, titre: "Stockage et puissance du générateur (NF EN 12831-3)", onglet: "production" };
   }
 
-  const API = { defaut, normaliser, calculer, brancher, remplir, afficher, note, conclusion, synthese, pastille, hypotheses, VOLUMES, svgCourbes, svgProfil, CATALOGUE, TYPES };
+  // Liste des profils horaires, pour le pilotage par une IA
+  const PROFILS_LISTE = () => PROFILS_B1.concat(PROFILS_B2).map(k => ({ cle: k, nom: E.PROFILS[k].nom, source: "NF EN 12831-3, " + E.PROFILS[k].source }))
+    .concat(C ? Object.entries(C.PROFILS).map(([k, p]) => ({ cle: "cos:" + k, nom: `${p.nom}, ${p.jours}`, source: p.source + ", non normatif" })) : []);
+  const API = { defaut, normaliser, calculer, brancher, remplir, afficher, note, conclusion, synthese, pastille, hypotheses, VOLUMES, svgCourbes, svgProfil, CATALOGUE, TYPES, PROFILS_LISTE };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else racine.ECS_PRODUCTION = API;
 })(this);

@@ -127,12 +127,12 @@
    "y": 320.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Guides COSTIC en option",
    "texte": [
     "signalés non normatifs"
    ],
-   "note": "valeurs de la v24"
+   "note": "besoins, profils, pointes, vérifiés"
   },
   {
    "id": "e3",
@@ -218,12 +218,12 @@
    "y": 520.0,
    "l": 220.0,
    "h": 80.0,
-   "etat": "en_cours",
+   "etat": "fait",
    "titre": "Estimation rapide",
    "texte": [
     "avant-projet, guide COSTIC"
    ],
-   "note": "v24, à reprendre en page"
+   "note": "pertes de distribution, vérifiée"
   },
   {
    "id": "m2",

@@ -13,6 +13,7 @@
   const D11 = charge("./dtu6011_p11.js", "DTU6011P11");    // distribution, NF DTU 60.11 P1-1
   const D12 = charge("./dtu6011_p12.js", "DTU6011P12");    // maintien en température, NF DTU 60.11 P1-2
   const P = charge("./production.js", "ECS_PRODUCTION");   // besoins et production, NF EN 12831-3
+  const K = charge("./costic.js", "ECS_COSTIC");           // guides ADEME/COSTIC, en option non normative
   const M = charge("./modele_ecs.js", "ECS_MODELE");       // projet et calcul complet, communs à la page
   const C = charge("./pilotage_ia.js", "PILOTAGE_IA");     // partie commune du pilotage par une IA des outils B27
 
@@ -117,8 +118,17 @@
             postes: { type: "array", description: "Postes de besoin journalier, voir ecs_catalogue (postes).", items: { type: "object", required: ["cle", "n"], properties: {
               cle: { type: "string", enum: clesPostes() }, nom: { type: "string" }, n: { type: "number", description: "Nombre d'unités (logements, lits, repas, m², personnes) ou valeur saisie (l/j, kWh/j)." },
               surface: { type: "number", description: "Logements : surface habitable par logement, en m² (formules B.1 à B.5)." },
-              lpp: { type: "number", description: "Litres par personne (tableau B.5)." }, tChaude: { type: "number", description: "Volume saisi : sa température, en °C." } } } },
-            profil: { type: "string", description: "Profil horaire : XXS à XXL (tableau B.1) ou logementIndividuel, logementCollectif, foyerPersonnesAgees, residenceEtudiants, hopital (tableau B.2)." },
+              lpp: { type: "number", description: "Litres par personne (tableau B.5) ; poste cos: (guides COSTIC, non normatifs), litres à 40 °C par unité et par jour en moyenne annuelle (par logement standard pour les logements), valeur type du guide par défaut." },
+              pointe: { type: "number", description: "Poste cos: : coefficient du jour de pointe appliqué à la moyenne annuelle ; par défaut le maximum observé par le guide pour l'usage, 1 quand le guide n'en donne pas (à fixer)." },
+              tChaude: { type: "number", description: "Volume saisi : sa température, en °C." } } } },
+            profil: { type: "string", description: "Profil horaire : XXS à XXL (tableau B.1), logementIndividuel, logementCollectif, foyerPersonnesAgees, residenceEtudiants, hopital (tableau B.2), ou profil des guides COSTIC, non normatif (cos:habitatDimanche, cos:ehpad94... : voir ecs_catalogue, profils)." },
+            distMode: { type: "string", enum: ["bouclage", "estimation", "saisie", "aucune"], default: "bouclage", description: "Pertes de distribution : bouclage (calculées sur le synoptique), estimation (estimation rapide d'avant-projet, guide COSTIC des réseaux bouclés, non normatif : champs est*), saisie (distW), aucune." },
+            distW: { type: "number", description: "Pertes de distribution saisies, en W (distMode saisie)." },
+            estArchi: { type: "string", enum: K ? K.ARCHITECTURES.map(a => a.id) : [], description: "Estimation rapide : architecture, écart des pertes du guide appliqué à des longueurs estimées en colonnes montantes (colonnes : aucun)." },
+            estLa: { type: "number", description: "Estimation rapide : longueur de l'aller, en m." }, estDea: { type: "number", default: 28, description: "Estimation rapide : diamètre extérieur moyen de l'aller, en mm." },
+            estLr: { type: "number", description: "Estimation rapide : longueur du retour, en m." }, estDer: { type: "number", default: 16, description: "Estimation rapide : diamètre extérieur moyen du retour, en mm." },
+            estClasse: { type: "integer", minimum: 1, maximum: 6, default: 4, description: "Estimation rapide : classe d'isolation (NF EN 12828+A1, tableau C.2)." },
+            estTa: { type: "number", default: 20, description: "Estimation rapide : ambiance minimale des locaux traversés, en °C." },
             type: { type: "string", enum: TYPES_PROD, default: "charge", description: "Stockage à charge, stockage mélangé ou production sans stockage." },
             volume: { type: "number", description: "Volume de stockage retenu, en l." },
             puissance: { type: ["number", "string"], description: "Puissance du générateur en kW ; vide : la plus petite qui assure les besoins." },
@@ -258,6 +268,8 @@
         type: r.production.type, besoin_kwh_j: arr(pr.besoinJour, 2),
         ...(r.production.type === "instantanee" ? { puissance_kw: arr(pr.puissanceN, 1) } : pr.retenu ? { volume_l: pr.retenu.volume, puissance_kw: arr(pr.retenu.puissance, 1), puissance_saisie: !!pr.retenu.puissanceSaisie } : {}),
         ...(pr.sim ? { besoins_assures: !!pr.sim.assure } : {}),
+        pertes_distribution_w: arr(pr.dist.w, 0), pertes_distribution: pr.dist.texte,
+        ...(pr.pointesCostic ? { pointes_costic_non_normatif: pr.pointesCostic.map(x => ({ duree_h: arr(x.heures, 3), volume_60c_l: arr(x.litres, 0), besoin_kwh: arr(x.besoin, 1), disponible_kwh: arr(x.dispo, 1), dans_le_domaine: x.valide, couvert: x.couvert })) } : {}),
         couples: (pr.couples || []).filter(c => c.puissance != null).map(c => ({ volume_l: c.volume, puissance_kw: arr(c.puissance, 1) }))
       } : null,
       alertes: alertes.map(a => ({ niveau: a.niveau, texte: a.texte, ...(a.source ? { source: a.source } : {}), ...(a.cible ? { cible: a.cible } : {}) })),
@@ -321,8 +333,10 @@
       vitesses_de_calcul_ms: D11.V_CALCUL, vitesse_limite_ms: arr(D11.V_LIMITE, 2), pression_puisage_min_bar: arr(D11.P_PUISAGE_MIN), pression_logement_min_bar: D11.P_LOGEMENT_MIN, pression_statique_max_bar: D11.P_STAT_MAX,
       modes: MODES, usages: USAGES, isolants: ISOLANTS,
       postes: P ? P.CATALOGUE.map(g => ({ groupe: g.groupe, cles: g.items.map(([cle, nom]) => ({ cle, nom })) })) : [],
+      profils: P ? P.PROFILS_LISTE() : [],
+      architectures_bouclage: K ? K.ARCHITECTURES.map(a => ({ id: a.id, nom: a.nom, ecart_pertes: a.ecart })) : [],
       types_production: TYPES_PROD,
-      textes_reference: { distribution: D11.SOURCE, maintien: "NF DTU 60.11 P1-2 (août 2013)", production: "NF EN 12831-3 (juillet 2017)" }
+      textes_reference: { distribution: D11.SOURCE, maintien: "NF DTU 60.11 P1-2 (août 2013)", production: "NF EN 12831-3 (juillet 2017)", ...(K ? { options_non_normatives: Object.values(K.GUIDES) } : {}) }
     };
   }
 
@@ -377,7 +391,8 @@
         { fichier: "src/dtu6011_p11.js", global: "DTU6011P11", node: "require('./src/dtu6011_p11.js')", role: "distribution, NF DTU 60.11 P1-1" },
         { fichier: "src/dtu6011_p12.js", global: "DTU6011P12", node: "require('./src/dtu6011_p12.js')", role: "maintien en température, NF DTU 60.11 P1-2" },
         { fichier: "src/en12831_3.js", global: "EN12831_3", node: "require('./src/en12831_3.js')", role: "besoins et production, NF EN 12831-3" },
-        { fichier: "src/production.js", global: "ECS_PRODUCTION", node: "require('./src/production.js')", role: "postes de besoin, production retenue et contrôles" }
+        { fichier: "src/production.js", global: "ECS_PRODUCTION", node: "require('./src/production.js')", role: "postes de besoin, production retenue et contrôles" },
+        { fichier: "src/costic.js", global: "ECS_COSTIC", node: "require('./src/costic.js')", role: "guides ADEME/COSTIC en option non normative : besoins, profils, volumes de pointe des logements, estimation rapide du bouclage" }
       ],
       mcp: { transport: "stdio", commande: "node src/mcp_serveur.js", versions: [C.MCP_NOUVELLE, C.MCP_ANCIENNES[0]] },
       outils: [...outils().map(publie), ...outilsPage().map(publie)]

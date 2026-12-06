@@ -31,6 +31,7 @@ Le schéma JSON complet de chaque champ est dans `b27-outil.json` (outil `ecs_ca
 - Appareils : `appareils` d'un groupe compte chaque appareil d'eau chaude par l'identifiant du catalogue ; `nombre` multiplie le groupe ; `seul: true` pour un appareil seul. WC et urinoirs sont en eau froide seule : ils ne vont pas dans un projet d'eau chaude.
 - Bouclage : en `parametres.mode` `boucle`, marquer la fin de chaque boucle par `finBoucle: true` sur un nœud (son retour part de là ; ce qu'il alimente encore est en antenne, 8 m et 3 litres au plus). Un `groupe` sans `appareils` est une fin de boucle en bout de ligne (ancienne saisie). Le diamètre de l'aller vient de la distribution quand des appareils sont en aval, sauf `tube` imposé sur le tronçon.
 - Production : `production.postes` (clés du catalogue, `n`, `surface` pour les logements), `type` (`charge`, `melange`, `instantanee`), `volume` en l, `puissance` en kW (vide : la plus petite qui assure les besoins).
+- Options des guides ADEME/COSTIC, non normatives : postes `cos:` (besoins mesurés à 40 °C, moyenne annuelle, `lpp` par unité et `pointe`, coefficient du jour de pointe proposé au maximum observé par le guide), profils `cos:` (voir `profils` du catalogue), contrôle des volumes de pointe du logement collectif rendu dans `pointes_costic_non_normatif`, et `distMode: "estimation"` pour estimer les pertes du bouclage en avant-projet (`estLa`, `estDea`, `estLr`, `estDer`, `estClasse`, `estTa`, `estArchi`).
 - Pression : `parametres.distribution.pression` (bar au départ de la production, en pointe) ; vide, l'outil rend la pression nécessaire au départ pour garder 3 m au point de puisage le plus défavorisé.
 
 ## Déroulé type
@@ -44,6 +45,7 @@ Le schéma JSON complet de chaque champ est dans `b27-outil.json` (outil `ecs_ca
 
 - Ne jamais rendre un débit, un diamètre, un volume ou une puissance sans le verdict, les alertes et les valeurs prises par défaut.
 - Les hypothèses (pertes singulières, températures, calorifuges, pression au départ, usage, appareils en eau chaude) sont des choix de l'ingénieur : les lui faire confirmer.
+- Les options COSTIC (besoins, coefficient du jour de pointe, profils, estimation du bouclage) ne sont pas normatives : ne les employer qu'à la demande de l'utilisateur, et rapporter les alertes qui les signalent.
 - `charger` remplace le scénario saisi par l'utilisateur dans la page ; `restaurer` le remet.
 
 ## Documents
@@ -55,6 +57,7 @@ Le schéma JSON complet de chaque champ est dans `b27-outil.json` (outil `ecs_ca
 - [Moteur NF DTU 60.11 P1-1](src/dtu6011_p11.js): distribution de l'eau chaude
 - [Moteur NF DTU 60.11 P1-2](src/dtu6011_p12.js): réseaux bouclés et tracés
 - [Moteur NF EN 12831-3](src/en12831_3.js): besoins et production
+- [Options COSTIC](src/costic.js): besoins, profils, pointes du logement collectif et estimation du bouclage des guides ADEME/COSTIC, non normatifs
 - [Serveur MCP](src/mcp_serveur.js): stdio, sans dépendance
 - [Partie commune](src/pilotage_ia.js): window.B27, WebMCP et serveur MCP, communs aux outils B27
 - [Cadre normatif](docs/cadre-normatif.md): textes, valeurs et choix d'interprétation

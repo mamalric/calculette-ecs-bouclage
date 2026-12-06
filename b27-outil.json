@@ -56,6 +56,12 @@
    "global": "ECS_PRODUCTION",
    "node": "require('./src/production.js')",
    "role": "postes de besoin, production retenue et contrôles"
+  },
+  {
+   "fichier": "src/costic.js",
+   "global": "ECS_COSTIC",
+   "node": "require('./src/costic.js')",
+   "role": "guides ADEME/COSTIC en option non normative : besoins, profils, volumes de pointe des logements, estimation rapide du bouclage"
   }
  ],
  "mcp": {
@@ -690,6 +696,52 @@
               "per:residentielLuxe",
               "per:individuel",
               "per:collectif",
+              "cos:log-T1",
+              "cos:log-T2",
+              "cos:log-T3-prive",
+              "cos:log-T3-social",
+              "cos:log-T4-prive",
+              "cos:log-T4-social",
+              "cos:log-T5-prive",
+              "cos:log-T5-social",
+              "cos:log-T6-prive",
+              "cos:log-T6-social",
+              "cos:resto-lf-ef",
+              "cos:resto-lf-ecs",
+              "cos:resto-sp-ef",
+              "cos:resto-sp-ecs",
+              "cos:resto-rapide",
+              "cos:resto-trad",
+              "cos:resto-gastro",
+              "cos:petit-dejeuner",
+              "cos:lingerie",
+              "cos:ehpad-sans",
+              "cos:ehpad-lf",
+              "cos:ehpad-lf-ling",
+              "cos:ehpad-sp-ef",
+              "cos:ehpad-sp-ecs",
+              "cos:hopital",
+              "cos:fam",
+              "cos:foyer-sans",
+              "cos:foyer-sp",
+              "cos:residence-services",
+              "cos:hotel-3",
+              "cos:hotel-4",
+              "cos:piscine",
+              "cos:ecole-sans",
+              "cos:ecole-lf-ef",
+              "cos:ecole-lf-ecs",
+              "cos:ecole-sp-ef",
+              "cos:ecole-sp-ecs",
+              "cos:lycee-int-lf",
+              "cos:lycee-int-sp",
+              "cos:bureaux-employe",
+              "cos:bureaux-m2",
+              "cos:camping",
+              "cos:fjt",
+              "cos:creche",
+              "cos:gymnase",
+              "cos:stade",
               "lib:litres",
               "lib:kwh"
              ]
@@ -707,7 +759,11 @@
             },
             "lpp": {
              "type": "number",
-             "description": "Litres par personne (tableau B.5)."
+             "description": "Litres par personne (tableau B.5) ; poste cos: (guides COSTIC, non normatifs), litres à 40 °C par unité et par jour en moyenne annuelle (par logement standard pour les logements), valeur type du guide par défaut."
+            },
+            "pointe": {
+             "type": "number",
+             "description": "Poste cos: : coefficient du jour de pointe appliqué à la moyenne annuelle ; par défaut le maximum observé par le guide pour l'usage, 1 quand le guide n'en donne pas (à fixer)."
             },
             "tChaude": {
              "type": "number",
@@ -718,7 +774,65 @@
          },
          "profil": {
           "type": "string",
-          "description": "Profil horaire : XXS à XXL (tableau B.1) ou logementIndividuel, logementCollectif, foyerPersonnesAgees, residenceEtudiants, hopital (tableau B.2)."
+          "description": "Profil horaire : XXS à XXL (tableau B.1), logementIndividuel, logementCollectif, foyerPersonnesAgees, residenceEtudiants, hopital (tableau B.2), ou profil des guides COSTIC, non normatif (cos:habitatDimanche, cos:ehpad94... : voir ecs_catalogue, profils)."
+         },
+         "distMode": {
+          "type": "string",
+          "enum": [
+           "bouclage",
+           "estimation",
+           "saisie",
+           "aucune"
+          ],
+          "default": "bouclage",
+          "description": "Pertes de distribution : bouclage (calculées sur le synoptique), estimation (estimation rapide d'avant-projet, guide COSTIC des réseaux bouclés, non normatif : champs est*), saisie (distW), aucune."
+         },
+         "distW": {
+          "type": "number",
+          "description": "Pertes de distribution saisies, en W (distMode saisie)."
+         },
+         "estArchi": {
+          "type": "string",
+          "enum": [
+           "colonnes",
+           "horizontale",
+           "parapluieAller",
+           "parapluieRetour",
+           "premiereColonne",
+           "uInverse",
+           "retoursCourts"
+          ],
+          "description": "Estimation rapide : architecture, écart des pertes du guide appliqué à des longueurs estimées en colonnes montantes (colonnes : aucun)."
+         },
+         "estLa": {
+          "type": "number",
+          "description": "Estimation rapide : longueur de l'aller, en m."
+         },
+         "estDea": {
+          "type": "number",
+          "default": 28,
+          "description": "Estimation rapide : diamètre extérieur moyen de l'aller, en mm."
+         },
+         "estLr": {
+          "type": "number",
+          "description": "Estimation rapide : longueur du retour, en m."
+         },
+         "estDer": {
+          "type": "number",
+          "default": 16,
+          "description": "Estimation rapide : diamètre extérieur moyen du retour, en mm."
+         },
+         "estClasse": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "default": 4,
+          "description": "Estimation rapide : classe d'isolation (NF EN 12828+A1, tableau C.2)."
+         },
+         "estTa": {
+          "type": "number",
+          "default": 20,
+          "description": "Estimation rapide : ambiance minimale des locaux traversés, en °C."
          },
          "type": {
           "type": "string",
@@ -1401,6 +1515,52 @@
               "per:residentielLuxe",
               "per:individuel",
               "per:collectif",
+              "cos:log-T1",
+              "cos:log-T2",
+              "cos:log-T3-prive",
+              "cos:log-T3-social",
+              "cos:log-T4-prive",
+              "cos:log-T4-social",
+              "cos:log-T5-prive",
+              "cos:log-T5-social",
+              "cos:log-T6-prive",
+              "cos:log-T6-social",
+              "cos:resto-lf-ef",
+              "cos:resto-lf-ecs",
+              "cos:resto-sp-ef",
+              "cos:resto-sp-ecs",
+              "cos:resto-rapide",
+              "cos:resto-trad",
+              "cos:resto-gastro",
+              "cos:petit-dejeuner",
+              "cos:lingerie",
+              "cos:ehpad-sans",
+              "cos:ehpad-lf",
+              "cos:ehpad-lf-ling",
+              "cos:ehpad-sp-ef",
+              "cos:ehpad-sp-ecs",
+              "cos:hopital",
+              "cos:fam",
+              "cos:foyer-sans",
+              "cos:foyer-sp",
+              "cos:residence-services",
+              "cos:hotel-3",
+              "cos:hotel-4",
+              "cos:piscine",
+              "cos:ecole-sans",
+              "cos:ecole-lf-ef",
+              "cos:ecole-lf-ecs",
+              "cos:ecole-sp-ef",
+              "cos:ecole-sp-ecs",
+              "cos:lycee-int-lf",
+              "cos:lycee-int-sp",
+              "cos:bureaux-employe",
+              "cos:bureaux-m2",
+              "cos:camping",
+              "cos:fjt",
+              "cos:creche",
+              "cos:gymnase",
+              "cos:stade",
               "lib:litres",
               "lib:kwh"
              ]
@@ -1418,7 +1578,11 @@
             },
             "lpp": {
              "type": "number",
-             "description": "Litres par personne (tableau B.5)."
+             "description": "Litres par personne (tableau B.5) ; poste cos: (guides COSTIC, non normatifs), litres à 40 °C par unité et par jour en moyenne annuelle (par logement standard pour les logements), valeur type du guide par défaut."
+            },
+            "pointe": {
+             "type": "number",
+             "description": "Poste cos: : coefficient du jour de pointe appliqué à la moyenne annuelle ; par défaut le maximum observé par le guide pour l'usage, 1 quand le guide n'en donne pas (à fixer)."
             },
             "tChaude": {
              "type": "number",
@@ -1429,7 +1593,65 @@
          },
          "profil": {
           "type": "string",
-          "description": "Profil horaire : XXS à XXL (tableau B.1) ou logementIndividuel, logementCollectif, foyerPersonnesAgees, residenceEtudiants, hopital (tableau B.2)."
+          "description": "Profil horaire : XXS à XXL (tableau B.1), logementIndividuel, logementCollectif, foyerPersonnesAgees, residenceEtudiants, hopital (tableau B.2), ou profil des guides COSTIC, non normatif (cos:habitatDimanche, cos:ehpad94... : voir ecs_catalogue, profils)."
+         },
+         "distMode": {
+          "type": "string",
+          "enum": [
+           "bouclage",
+           "estimation",
+           "saisie",
+           "aucune"
+          ],
+          "default": "bouclage",
+          "description": "Pertes de distribution : bouclage (calculées sur le synoptique), estimation (estimation rapide d'avant-projet, guide COSTIC des réseaux bouclés, non normatif : champs est*), saisie (distW), aucune."
+         },
+         "distW": {
+          "type": "number",
+          "description": "Pertes de distribution saisies, en W (distMode saisie)."
+         },
+         "estArchi": {
+          "type": "string",
+          "enum": [
+           "colonnes",
+           "horizontale",
+           "parapluieAller",
+           "parapluieRetour",
+           "premiereColonne",
+           "uInverse",
+           "retoursCourts"
+          ],
+          "description": "Estimation rapide : architecture, écart des pertes du guide appliqué à des longueurs estimées en colonnes montantes (colonnes : aucun)."
+         },
+         "estLa": {
+          "type": "number",
+          "description": "Estimation rapide : longueur de l'aller, en m."
+         },
+         "estDea": {
+          "type": "number",
+          "default": 28,
+          "description": "Estimation rapide : diamètre extérieur moyen de l'aller, en mm."
+         },
+         "estLr": {
+          "type": "number",
+          "description": "Estimation rapide : longueur du retour, en m."
+         },
+         "estDer": {
+          "type": "number",
+          "default": 16,
+          "description": "Estimation rapide : diamètre extérieur moyen du retour, en mm."
+         },
+         "estClasse": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "default": 4,
+          "description": "Estimation rapide : classe d'isolation (NF EN 12828+A1, tableau C.2)."
+         },
+         "estTa": {
+          "type": "number",
+          "default": 20,
+          "description": "Estimation rapide : ambiance minimale des locaux traversés, en °C."
          },
          "type": {
           "type": "string",
