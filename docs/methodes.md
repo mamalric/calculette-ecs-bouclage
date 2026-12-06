@@ -230,7 +230,7 @@ Le guide compare plusieurs architectures et publie leurs écarts de longueurs et
 | Architecture | Écart de pertes | Remarque |
 |---|---|---|
 | Colonnes montantes (traditionnel) | référence | Distribution verticale, colonnes en gaines techniques |
-| Distribution horizontale par étage | +5 % | Écart très variable selon le bâtiment : 5 % sur l'immeuble R+2 de référence, jusqu'à 30 % sur un EHPAD R+3 (fig. 16). Recommandée en santé, pour permettre les coupures par service |
+| Distribution horizontale par étage | +5 % | Écart très variable selon le bâtiment : 5 % sur l'immeuble R+2 de référence, jusqu'à 30 % sur un EHPAD R+3 (fig. 16). Recommandée en santé, pour permettre les coupures par service. Correction du 2026-12-06, guide relu : le tableau de la fig. 16 (p. 21) donne +3 % sur l'immeuble de référence (seule la légende dit environ 5 %) ; la v24 garde +5 %, `ecs.html` applique +3 % |
 | Parapluie, collecteur aller vertical commun | -7 % | Longueurs -9 %, mais collecteur d'alimentation plus long |
 | Parapluie, collecteur retour vertical commun | -9 % | Longueurs -9 %. Risque de retours inverses si les clapets défaillent |
 | Parapluie, première colonne commune | -17 % | Longueurs -20 %. Première colonne de plus gros diamètre |
@@ -251,7 +251,7 @@ Solutions publiées pour éviter le multibouclage ([B1] p. 16) : regrouper les p
 
 - Formule : Q (L/h) = P (W) / (1,16 x deltaT), avec P les pertes thermiques du réseau bouclé et deltaT la chute de température admissible entre sortie de production et point le plus défavorisé.
 - Chute maximale : 5 K (jusqu'à 7 K si la sortie de production ne descend jamais sous 57 °C ; ne pas viser moins de 5 K, surdébits inutiles), [B1] p. 51-52.
-- Méthode NF DTU 60.11 P1-2 (via [B1]) : le débit de chaque boucle est d'abord fixé au minimum satisfaisant v = 0,2 m/s, puis la chute de température est vérifiée tronçon par tronçon ; le débit n'est augmenté que si la chute dépasse la limite. La calculette applique : débit retenu = max(débit issu des pertes ; débit assurant 0,2 m/s dans le retour).
+- Méthode NF DTU 60.11 P1-2 (via [B1]) : le débit de chaque boucle est d'abord fixé au minimum satisfaisant v = 0,2 m/s, puis la chute de température est vérifiée tronçon par tronçon ; le débit n'est augmenté que si la chute dépasse la limite. La calculette applique : débit retenu = max(débit issu des pertes ; débit assurant 0,2 m/s dans le retour). Correction du 2026-12-06, guide relu (p. 51 et 54) : fixer d'abord chaque boucle à 0,2 m/s est la méthode du COSTIC, qui dit s'écarter là du NF DTU 60.11 P1-2 ; ce n'est pas celle du DTU. `ecs.html` suit le DTU (débit de la boucle sur la moitié de la chute de calcul, § 5.4.2), voir `docs/cadre-normatif.md`, § 3.1 et § 6.2.
 
 ### 3.3 Pertes thermiques ([B1] p. 33-36 et annexe 1, confiance haute)
 

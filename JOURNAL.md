@@ -2,6 +2,9 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-06 (annotations de docs/methodes.md)
+- À la demande de Marius, `docs/methodes.md` (méthodes de la v24) porte les deux corrections relevées en relisant le guide des réseaux bouclés : distribution horizontale à +3 % sur l'immeuble de référence, et non +5 % ; méthode à 0,2 m/s propre au COSTIC, non au DTU. Les valeurs de la v24 restent décrites telles qu'elle les applique.
+
 ## 2026-12-06 (mise en ligne)
 - Demande de Marius : "Mets en ligne les deux calculettes". La branche `dev` (refonte depuis le 2026-11-29 : bouclage sur synoptique, besoins et production selon la NF EN 12831-3, distribution, pilotage par une IA, options COSTIC) est publiée sur `main`, que sert GitHub Pages.
 - L'adresse du site ouvre maintenant `ecs.html` : `index.html` y renvoie, et la v24 est gardée en ligne à `v24.html` (fichier renommé, contenu inchangé), avec ses scénarios enregistrés dans le navigateur sous sa propre clé. Lien vers la v24 en pied de `ecs.html`.
