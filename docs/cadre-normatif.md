@@ -149,7 +149,7 @@ Demande de Marius du 2026-12-05 : ajouter la distribution d'eau chaude (l'aller,
 
 - `src/costic.js` (2026-12-06) : options des guides ADEME/COSTIC, non normatives (besoins des guides habitat et tertiaire, profils horaires, volumes de pointe du logement collectif, architectures et estimation rapide des pertes du bouclage), branchées dans `src/production.js` (postes, profils, contrôle des pointes, pertes de distribution estimées) et décrites au § 6.2. Tests : `node tests/test_costic.js` (8 tests).
 
-Les moteurs n'utilisent ni le DOM ni aucune dépendance. La v24 (`index.html`) reste la page en ligne tant que `ecs.html` n'a pas été relue par Marius et publiée.
+Les moteurs n'utilisent ni le DOM ni aucune dépendance. Depuis le 2026-12-06, `ecs.html` est la page en ligne, à l'adresse du site (`index.html` y renvoie) ; la v24 reste consultable à `v24.html`.
 
 ### 6.2 Choix d'interprétation, à relire par Marius
 

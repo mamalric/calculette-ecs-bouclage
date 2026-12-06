@@ -1,0 +1,2765 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculette ECS et Bouclage</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237da32f'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z'/%3E%3Cpath d='M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+/* Calculette ECS et Bouclage : outil autonome, aucun serveur, aucune requête externe.
+   Thème repris du Sélectionneur de radiateurs (2026-07-07) : palette papier/encre,
+   primaire olive, clair par défaut et sombre via [data-theme="dark"] au bouton.
+   Police : pile Inter sans lien Google Fonts (Segoe UI prend le relais sur Windows). */
+/* Palette : l'olive #7da32f reste la couleur de marque (logo, favicon, accents), mais les
+   surfaces neutres le sont vraiment. Teinter aussi les gris de vert donnait un ensemble
+   verdâtre et terne où l'accent ne ressortait plus. Les niveaux fond < papier < papier-2
+   sont espacés pour que la hiérarchie se lise, et les champs de saisie ont leur propre
+   surface (--champ) au lieu de partager celle des en-têtes. */
+:root{
+  color-scheme: light;
+  --fond:#eef0ed;
+  --papier:#ffffff;
+  --papier-2:#f4f6f3;
+  --papier-3:#e8ebe6;
+  --champ:#ffffff;
+  --champ-actif:#ffffff;
+  --encre:#1e2220;
+  --encre-2:#525754;
+  /* Les aides sous les champs portent les sources et les ratios : elles doivent rester
+     lisibles, d'où un gris assez foncé pour tenir le contraste AA malgré leur petite taille. */
+  --discret:#676e69;
+  --ligne:#dde0dc;
+  --ligne-2:#ebeee9;
+  --primaire:#7da32f;
+  --primaire-fond:#eaf3d8;
+  --primaire-bord:#c3daa0;
+  --primaire-encre:#4c6a19;
+  --lien:#4c6a19;
+  --haute:#bc3f38;
+  --haute-fond:#fbeae8;
+  /* Eau froide sanitaire : il fallait une teinte franchement distincte de l'olive de l'ECS
+     et du rouge du primaire, sans quoi les trois fluides du schema se confondent. */
+  --froid:#20718f;
+  /* Secondaire de l'echangeur : il partageait l'olive du depart ECS, alors que ce sont deux
+     circuits distincts. Un violet, seule famille encore libre entre l'olive, l'ambre du
+     bouclage, le bleu de l'eau froide et le rouge du primaire. */
+  --secondaire:#7a4a9e;
+  --moyenne:#b87a15;
+  --moyenne-fond:#fdf3e2;
+  --note-fond:#fdf6e6;
+  --note-bord:#e2b45f;
+  --sur-primaire:#ffffff;
+  --anneau:rgba(125,163,47,.20);
+  --rayon:10px;
+  --rayon-s:7px;
+  --ombre:0 1px 2px rgba(30,34,32,.05), 0 6px 20px rgba(30,34,32,.06);
+  --vitesse:.12s;
+}
+[data-theme="dark"]{
+  color-scheme: dark;
+  --fond:#101211;
+  --papier:#1a1d1b;
+  --papier-2:#232725;
+  --papier-3:#2c312e;
+  --champ:#242926;
+  --champ-actif:#2a2f2c;
+  --encre:#e9ebe8;
+  --encre-2:#b2b7b3;
+  --discret:#929991;
+  --ligne:#343a36;
+  --ligne-2:#272c29;
+  --primaire:#a5cc52;
+  --primaire-fond:#2b3a17;
+  --primaire-bord:#4a6626;
+  --primaire-encre:#c9e58f;
+  --lien:#b8d67c;
+  --haute:#e5837c;
+  --haute-fond:#3b2321;
+  --froid:#6dbcd8;
+  --secondaire:#c5a0e2;
+  --moyenne:#e3ad63;
+  --moyenne-fond:#382c15;
+  --note-fond:#332a14;
+  --note-bord:#8a6520;
+  --sur-primaire:#12180a;
+  --anneau:rgba(165,204,82,.22);
+  --ombre:0 1px 2px rgba(0,0,0,.35), 0 6px 20px rgba(0,0,0,.30);
+}
+@media (prefers-reduced-motion: reduce){ :root{ --vitesse:0s } *{ animation:none !important; transition:none !important } }
+
+*{box-sizing:border-box}
+body{
+  font-family:Inter,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  margin:0;color:var(--encre);background:var(--fond);font-size:14px;line-height:1.5;
+  transition:background-color var(--vitesse),color var(--vitesse);
+}
+a{color:var(--lien);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--primaire);outline-offset:2px;border-radius:4px}
+
+/* ---- en-tete */
+header{
+  display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;
+  padding:12px 22px;background:var(--papier);border-bottom:1px solid var(--ligne);
+  position:sticky;top:0;z-index:6;box-shadow:0 1px 3px rgba(0,0,0,.05);
+}
+header .logo{
+  width:30px;height:30px;border-radius:var(--rayon-s);background:var(--primaire);color:var(--sur-primaire);
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+}
+header .titre{display:flex;flex-direction:column;gap:1px;min-width:0}
+header h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.3px;color:var(--encre);line-height:1.2}
+header .sub{font-size:12.5px;color:var(--discret);font-weight:400}
+header .espace{flex:1}
+/* Les actions forment un bloc : sans ce groupe, l'espace extensible qui les precede absorbe
+   la fin de la premiere ligne et n'y laisse qu'un bouton, le reste passant a la ligne. */
+header .actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.bouton-icone{
+  background:transparent;border:1px solid var(--ligne);color:var(--encre-2);border-radius:var(--rayon-s);
+  width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+  transition:background-color var(--vitesse),transform var(--vitesse);flex:none;
+}
+.bouton-icone:hover{background:var(--papier-3);transform:rotate(15deg)}
+
+.wrap{padding:18px 22px 60px;max-width:1500px;margin:0 auto}
+
+/* ---- onglets scenarios */
+.tabs{display:flex;gap:4px;margin:0 0 16px;flex-wrap:wrap;align-items:center}
+.tabs button.onglet{
+  display:inline-flex;align-items:center;gap:7px;background:transparent;border:1px solid transparent;
+  padding:8px 14px;font:inherit;font-size:13.5px;font-weight:600;color:var(--encre-2);
+  cursor:pointer;border-radius:var(--rayon);transition:background-color var(--vitesse),color var(--vitesse);
+  max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.tabs button.onglet:hover{background:var(--papier-3);color:var(--encre)}
+.tabs button.onglet.active{background:var(--primaire-fond);color:var(--primaire-encre)}
+.tabs .espace{flex:1}
+
+/* ---- boutons */
+.btn{
+  display:inline-flex;align-items:center;gap:6px;background:var(--primaire);color:var(--sur-primaire);border:1px solid var(--primaire);
+  border-radius:var(--rayon-s);padding:8px 14px;font:inherit;font-size:13px;cursor:pointer;font-weight:600;
+  transition:filter var(--vitesse),background-color var(--vitesse),transform var(--vitesse);
+}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{transform:scale(.97)}
+.btn.sec{background:var(--papier);color:var(--primaire-encre);border-color:var(--ligne)}
+.btn.sec:hover{background:var(--primaire-fond);filter:none}
+.btn.mini{padding:4px 9px;font-size:12px}
+.btn.danger{background:var(--papier);color:var(--haute);border-color:var(--ligne)}
+.btn.danger:hover{background:var(--haute-fond)}
+
+/* ---- disposition deux colonnes */
+main.cols{
+  display:grid;
+  grid-template-columns:minmax(340px,5fr) minmax(360px,4fr);
+  gap:18px;align-items:start;
+}
+@media (max-width: 980px){ main.cols{grid-template-columns:1fr} }
+#colResultats{position:sticky;top:66px;max-height:calc(100vh - 80px);overflow-y:auto}
+@media (max-width: 980px){ #colResultats{position:static;max-height:none;overflow:visible} }
+
+/* ---- panneaux */
+.panel{background:var(--papier);border-radius:var(--rayon);box-shadow:var(--ombre);margin-bottom:18px;overflow:hidden}
+[data-theme="dark"] .panel{border:1px solid var(--ligne)}
+.panel h2{
+  margin:0;padding:12px 16px;font-size:15px;font-weight:700;color:var(--encre);
+  background:var(--papier-2);border-bottom:1px solid var(--ligne);
+  display:flex;align-items:center;gap:9px;
+}
+.panel h2 small{font-weight:400;color:var(--discret);font-size:12px}
+.panel .body{padding:16px}
+h3{margin:14px 0 8px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--discret);display:flex;align-items:center;gap:6px}
+h3:first-child{margin-top:0}
+
+/* ---- champs */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.fld{display:flex;flex-direction:column;gap:5px}
+/* :not(.chkligne) : l'intitulé d'une case à cocher garde sa propre taille, il est porté
+   par le label qui entoure la case et non par un intitulé de champ classique. */
+.fld > label:not(.chkligne),.fld-tete > label:not(.chkligne){font-size:12px;font-weight:600;color:var(--encre-2);line-height:1.35}
+/* Un intitulé passant sur deux lignes décalait son champ vers le bas par rapport aux champs
+   voisins de la même rangée. On réserve donc la hauteur de deux lignes à tous les intitulés
+   de champ : les contrôles se retrouvent au même niveau quel que soit le nombre de lignes
+   réellement occupées. Mesuré sur les 21 combinaisons d'usage et de mode : aucun intitulé ne
+   dépasse deux lignes à la largeur minimale de colonne (230 px), le cas ne se présente donc
+   pas en usage réel.
+   Une variante avait été essayée, pousser le contrôle en bas de la cellule étirée par une
+   marge automatique. Elle est écartée : elle aligne les bas, et comme la ligne "saisie plus
+   unité plus défaut" se replie sur deux lignes dans une colonne étroite, aligner les bas
+   désaligne précisément les hauts que l'on cherche à aligner.
+   Les intitulés de la grille de typologie (T1, T2...) sont hors de ce mécanisme, ils n'ont
+   pas de .fld-tete. */
+.fld-tete > label:not(.chkligne){min-height:2.7em}
+/* Une case à cocher porte son intitulé sur sa propre ligne : sans compensation elle remonte
+   au niveau des intitulés voisins au lieu de s'aligner sur leurs champs. On lui réserve donc
+   la hauteur d'un intitulé plus l'espacement, et on la centre sur la hauteur d'un champ
+   (37 px mesurés : 14 px de police, 7 px de marge haute et basse, 1 px de bordure).
+   Le 2.7em est multiplié explicitement par 12px, taille de police des intitulés : écrit
+   "2.7em", il se calculerait ici sur les 14px hérités du conteneur et décalerait la case.
+   Le calage se fait sur la première ligne (padding de 8,5 px, moitié de l'écart entre les
+   37 px du champ et les 20 px d'une ligne) et non en centrant le bloc : un intitulé de case
+   qui se replie sur deux lignes décalerait sinon la case vers le bas. */
+.fld-tete.chk{margin-top:calc(2.7 * 12px + 5px);align-items:flex-start;padding-top:8.5px}
+.fld-tete{display:flex;align-items:flex-start;gap:6px}
+.fld-tete > label{flex:1;min-width:0}
+.hint{font-size:11px;color:var(--discret);font-weight:400;line-height:1.45}
+
+/* Bouton (i) : les aides (sources, ratios, mises en garde) sont longues et noyaient le
+   formulaire. Elles passent dans un panneau flottant ouvert à la demande. Le bouton vire à
+   l'ambre quand l'aide signale une hypothèse non normée ou une source peu sûre : cet
+   avertissement doit rester visible sans qu'il faille cliquer. */
+.btn-aide{
+  appearance:none;flex:none;width:17px;height:17px;padding:0;margin-top:1px;
+  border:1px solid var(--ligne);border-radius:50%;background:var(--papier);color:var(--discret);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+  transition:color var(--vitesse),border-color var(--vitesse),background-color var(--vitesse);
+}
+.btn-aide:hover{color:var(--primaire-encre);border-color:var(--primaire);background:var(--primaire-fond)}
+.btn-aide[aria-expanded="true"]{color:var(--sur-primaire);border-color:var(--primaire);background:var(--primaire)}
+.btn-aide.attention{color:var(--moyenne);border-color:var(--note-bord);background:var(--note-fond)}
+.btn-aide.attention:hover{border-color:var(--moyenne)}
+.btn-aide:focus-visible{outline:none;box-shadow:0 0 0 3px var(--anneau)}
+
+/* Panneau d'aide. L'API Popover le place dans le calque supérieur : indispensable ici, la
+   colonne de résultats ayant son propre défilement, un panneau positionné dedans serait
+   rogné. Repli par classe si le navigateur ne connaît pas l'API. */
+#popAide{
+  position:fixed;margin:0;inset:auto;width:max-content;
+  max-width:min(340px,calc(100vw - 24px));
+  padding:12px 14px;border:1px solid var(--ligne);border-radius:var(--rayon);
+  background:var(--papier);color:var(--encre-2);
+  box-shadow:0 2px 6px rgba(0,0,0,.10),0 12px 32px rgba(0,0,0,.16);
+  font-size:12.5px;line-height:1.55;
+}
+#popAide::backdrop{background:transparent}
+#popAide .aide-titre{
+  display:flex;align-items:center;gap:6px;margin-bottom:5px;
+  font-weight:700;color:var(--encre);font-size:12.5px;
+}
+#popAide.sans-popover{display:none}
+#popAide.sans-popover.ouvert{display:block}
+.ligne{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+input[type=number],input[type=text],select{
+  font:inherit;padding:7px 10px;border:1px solid var(--ligne);border-radius:var(--rayon-s);
+  background-color:var(--champ);color:var(--encre);
+  transition:border-color var(--vitesse),background-color var(--vitesse),box-shadow var(--vitesse);
+}
+input[type=number]{width:110px}
+input[type=text],select{width:100%}
+input[type=number]:hover,input[type=text]:hover,select:hover{border-color:var(--discret)}
+input[type=number]:focus,input[type=text]:focus,select:focus{
+  outline:none;border-color:var(--primaire);background-color:var(--champ-actif);
+  box-shadow:0 0 0 3px var(--anneau);
+}
+input.modifie{background-color:var(--note-fond);border-color:var(--note-bord)}
+.unite{color:var(--discret);font-size:12px}
+button.reset{
+  border:none;background:none;color:var(--lien);
+  cursor:pointer;font-size:11.5px;padding:2px 4px;text-decoration:underline;font-family:inherit;
+}
+.grilleTypo{display:grid;grid-template-columns:repeat(6,minmax(56px,1fr));gap:8px}
+.grilleTypo .fld label{font-size:11.5px}
+.grilleTypo input{width:100%}
+/* La case se cale sur la première ligne de son intitulé, pas au milieu du bloc : sinon un
+   intitulé qui se replie sur deux lignes fait descendre la case et rompt l'alignement avec
+   les champs voisins. Les 2 px centrent la case de 16 px sur une ligne de 20 px. */
+.chkligne{display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:600;color:var(--encre-2);cursor:pointer;margin:2px 0}
+.chkligne input[type=checkbox]{margin-top:2px}
+/* Case à cocher redessinée : accent-color laisse le rendu natif du navigateur, qui ignore
+   le thème. On reprend donc la mécanique du Sélectionneur de radiateurs, avec la coche en
+   image de fond (elle ne peut pas prendre une variable CSS, d'où une règle par thème). */
+.chkligne input[type=checkbox]{
+  appearance:none;-webkit-appearance:none;margin:0;flex:none;
+  width:16px;height:16px;border:1.5px solid var(--ligne);border-radius:5px;
+  background-color:var(--champ);background-repeat:no-repeat;background-position:center;
+  background-size:11px 11px;cursor:pointer;
+  transition:background-color var(--vitesse),border-color var(--vitesse),box-shadow var(--vitesse);
+}
+.chkligne input[type=checkbox]:hover{border-color:var(--primaire)}
+.chkligne input[type=checkbox]:focus-visible{outline:none;border-color:var(--primaire);box-shadow:0 0 0 3px var(--anneau)}
+.chkligne input[type=checkbox]:checked{
+  background-color:var(--primaire);border-color:var(--primaire);
+  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+[data-theme="dark"] .chkligne input[type=checkbox]:checked{
+  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2312180a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+/* ---- schéma de principe du réseau */
+.schema{
+  margin-top:14px;padding:12px 14px;border:1px solid var(--ligne);border-radius:var(--rayon);
+  background:var(--papier-2);
+}
+.schema svg{display:block;width:100%;height:auto;max-width:520px;margin:0 auto}
+/* La vignette de legende garde sa taille propre : sans cela elle heriterait du 100 %. */
+.schema .sch-legende svg{width:30px}
+.schema .sch-legende{
+  display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;
+  margin-top:10px;font-size:11.5px;color:var(--discret);
+}
+/* nowrap sur l'entrée : sans lui, "primaire (boucle fermée)" se coupe en trois lignes et la
+   légende se lit moins bien que le schéma qu'elle explique. La rupture se fait entre entrées. */
+.schema .sch-legende span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.schema .sch-legende i{display:inline-block;width:16px;height:0;border-top-width:2.5px;border-top-style:solid}
+.schema .sch-titre{font-size:12px;font-weight:600;color:var(--encre-2);text-align:center;margin-bottom:8px}
+.schema .sch-note{font-size:11px;color:var(--discret);text-align:center;margin-top:8px;line-height:1.45}
+/* Le SVG hérite des couleurs du thème : rien n'est codé en dur. */
+.sch-bat{fill:none;stroke:var(--ligne);stroke-width:1.5}
+.sch-sol{stroke:var(--discret);stroke-width:1.5;stroke-dasharray:3 3}
+.sch-aller{fill:none;stroke:var(--primaire);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.sch-retour{fill:none;stroke:var(--moyenne);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:6 4}
+.sch-cordon{fill:none;stroke:var(--haute);stroke-width:1.6;stroke-linecap:round;stroke-dasharray:2 3}
+.sch-prod{fill:var(--papier);stroke:var(--encre-2);stroke-width:1.5}
+.sch-ech{fill:none;stroke:var(--encre-2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.sch-ech-chev{fill:none;stroke:var(--encre-2);stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round;opacity:.7}
+.sch-port{fill:var(--papier);stroke:var(--encre-2);stroke-width:1.3}
+.sch-serpentin{fill:none;stroke:var(--haute);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.sch-charge{fill:none;stroke:var(--haute);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.sch-froid{fill:none;stroke:var(--froid);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* Boucle de charge : c'est de l'eau sanitaire, mais pas le depart vers les puisages. Elle a
+   donc sa couleur propre, la finesse du trait seule ne suffisant pas a l'en distinguer. */
+.sch-charge-san{fill:none;stroke:var(--secondaire);stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.sch-pompe{fill:var(--papier);stroke:var(--moyenne);stroke-width:2}
+.sch-pompe-fl{fill:var(--moyenne);stroke:none}
+.sch-antenne{fill:none;stroke:var(--primaire);stroke-width:1.5;stroke-linecap:round}
+.sch-robinet{fill:var(--encre-2);stroke:none}
+.sch-defs{position:absolute;width:0;height:0;overflow:hidden}
+.sch-legende svg{vertical-align:-3px}
+.sch-txt{fill:var(--encre-2);font-size:9.5px;font-family:inherit}
+.sch-txt-p{fill:var(--discret);font-size:9px;font-family:inherit}
+
+/* ---- bandeaux d'information et d'alerte */
+.live{
+  display:flex;align-items:flex-start;gap:9px;
+  background:var(--note-fond);border:1px solid var(--note-bord);
+  border-radius:var(--rayon);padding:10px 14px;margin:10px 0 4px;font-size:13px;color:var(--encre);
+}
+.live .ico{color:var(--moyenne);margin-top:2px}
+.regwarn .ico{margin-top:1px}
+.regwarn{
+  display:flex;align-items:flex-start;gap:9px;background:var(--haute-fond);border:1px solid var(--haute);
+  color:var(--haute);border-radius:var(--rayon);padding:10px 14px;font-size:13px;font-weight:600;margin:10px 0 4px;
+}
+.notice{font-size:12px;color:var(--discret);margin-top:8px;line-height:1.6}
+
+/* ---- cartes de resultats */
+.synth{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:10px}
+.card{background:var(--papier-2);border:1px solid var(--ligne);border-radius:var(--rayon);padding:13px 15px}
+.card .v{font-size:22px;font-weight:700;color:var(--primaire-encre);line-height:1.2}
+.card .v small{font-size:12px;font-weight:400;color:var(--discret)}
+.card .k{font-size:12px;color:var(--discret);margin-top:2px}
+
+/* ---- tableaux */
+table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 10px}
+th,td{padding:6px 9px;text-align:left;border-bottom:1px solid var(--ligne-2)}
+th{
+  background:var(--papier-2);color:var(--discret);font-weight:600;font-size:11.5px;
+  text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--ligne);
+}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr{transition:background-color var(--vitesse)}
+tbody tr:hover td{background:var(--papier-2)}
+tr.reco td{background:var(--primaire-fond);font-weight:700;color:var(--primaire-encre);box-shadow:inset 3px 0 0 var(--primaire)}
+tr.reco:hover td{background:var(--primaire-fond)}
+
+.badge{
+  display:inline-block;padding:1px 9px;border-radius:11px;
+  font-size:11.5px;font-weight:700;letter-spacing:.3px;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact;
+}
+.badge.ok{background:var(--primaire-fond);color:var(--primaire-encre);border:1px solid var(--primaire-bord)}
+.badge.alerte{background:var(--moyenne-fond);color:var(--moyenne);border:1px solid var(--moyenne)}
+.badge.ko{background:var(--haute-fond);color:var(--haute);border:1px solid var(--haute)}
+
+.methodo{font-size:12.5px;color:var(--encre-2);line-height:1.6}
+.methodo ul{margin:4px 0;padding-left:18px}
+.methodo li{margin-bottom:4px}
+
+footer.pied{
+  padding:14px 22px 26px;max-width:1500px;margin:0 auto;
+  font-size:12px;color:var(--discret);line-height:1.6;
+}
+
+/* ---- panneau "À propos" (rouage), repris du Sélectionneur de radiateurs */
+.ico{vertical-align:-3px;flex:none}
+.modale{
+  border:none;padding:0;border-radius:var(--rayon);background:var(--papier);color:var(--encre);
+  box-shadow:0 8px 32px rgba(35,31,32,.22);width:min(760px,94vw);max-height:88vh;overflow:hidden;
+}
+[data-theme="dark"] .modale{box-shadow:0 8px 32px rgba(0,0,0,.6);border:1px solid var(--ligne)}
+.modale::backdrop{background:rgba(0,0,0,.45)}
+.modale-tete{
+  display:flex;align-items:center;gap:10px;padding:13px 18px;
+  border-bottom:1px solid var(--ligne);background:var(--papier-2);
+}
+.modale-tete h2{margin:0;font-size:15px;font-weight:700;color:var(--encre);display:flex;align-items:center;gap:9px;border:none;padding:0;background:none}
+.modale-tete .espace{flex:1}
+.modale-corps{padding:16px 18px;overflow:auto;max-height:calc(88vh - 56px);font-size:13px}
+.stats-groupe{margin:0 0 18px}
+.stats-groupe:last-child{margin-bottom:0}
+.stats-groupe h3{
+  margin:0 0 8px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;
+  color:var(--discret);display:flex;align-items:center;gap:6px;
+}
+.stats-liste{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0}
+.stats-liste dt{color:var(--encre-2)}
+.stats-liste dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+/* Les titres de sources sont longs : à gauche et en graisse normale, ils restent lisibles. */
+.stats-liste.gauche dd{text-align:left;font-weight:400}
+
+/* Journal des versions : une puce par version, l'étiquette à gauche en pastille accentuée,
+   la date et le texte alignés à droite d'elle. */
+.changelog{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.changelog li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:baseline}
+.changelog .cl-ver{
+  grid-row:1 / span 2;align-self:start;
+  display:inline-block;min-width:34px;text-align:center;
+  padding:2px 8px;border-radius:11px;font-size:11.5px;font-weight:700;
+  background:var(--primaire-fond);color:var(--primaire-encre);border:1px solid var(--primaire-bord);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact;
+}
+.changelog li.actuelle .cl-ver{background:var(--primaire);color:var(--sur-primaire);border-color:var(--primaire)}
+.changelog .cl-titre{font-weight:600;color:var(--encre)}
+.changelog .cl-date{font-weight:400;color:var(--discret);font-size:11.5px}
+.changelog .cl-txt{color:var(--encre-2);line-height:1.5}
+
+/* ---- impression : fiche de synthese uniquement, toujours sur fond clair */
+@media print{
+  :root,[data-theme="dark"]{
+    color-scheme:light;
+    --fond:#fff;--papier:#fff;--papier-2:#f4f6f3;--papier-3:#e8ebe6;
+    --champ:#fff;--champ-actif:#fff;--anneau:transparent;
+    --encre:#1e2220;--encre-2:#4a4f4c;--discret:#636965;
+    --ligne:#c7cbc6;--ligne-2:#dcdfda;
+    --primaire:#7da32f;--primaire-fond:#eaf3d8;--primaire-bord:#a9c67d;--primaire-encre:#3f5a12;--lien:#3f5a12;
+    --haute:#a8332c;--haute-fond:#fbeae8;--moyenne:#96620f;--moyenne-fond:#fdf3e2;
+    --froid:#1a5f79;--secondaire:#6a3f8c;
+    --note-fond:#fdf6e6;--note-bord:#c39434;--sur-primaire:#ffffff;--ombre:none;
+  }
+  body{background:#fff;font-size:11px}
+  header{position:static;border-bottom:1px solid var(--ligne)}
+  .tabs,.noprint,.bouton-icone,button.reset,.hint{display:none !important}
+  .modale,#popAide,.btn-aide{display:none !important}
+  .schema{break-inside:avoid}
+  .wrap{padding:0 6px}
+  main.cols{display:block}
+  #colResultats{position:static;max-height:none;overflow:visible}
+  .panel{break-inside:avoid;box-shadow:none;border:1px solid var(--ligne)}
+  .entete-impression{display:block !important;margin:10px 0;padding-bottom:6px;border-bottom:2px solid var(--primaire)}
+  input,select{border:none;background:none;padding:0;font-weight:600}
+  input.modifie{background:none}
+}
+.entete-impression{display:none;font-size:12.5px}
+</style>
+<script>try{var t=localStorage.getItem('calculette_ecs_theme');document.documentElement.dataset.theme=t||'light';}catch(e){}</script>
+</head>
+<body>
+
+<header>
+  <span class="logo" data-ico="gouttes" data-ico-taille="18"></span>
+  <div class="titre">
+    <h1>Calculette ECS et Bouclage</h1>
+    <span class="sub">Stockage ECS et dimensionnement du bouclage - hypothèses sourcées COSTIC/ADEME, modifiables</span>
+  </div>
+  <span class="espace"></span>
+  <div class="actions noprint">
+    <button type="button" class="btn sec" id="btnOuvrir" data-ico="ouvrir" title="Ouvrir un projet enregistré (fichier .json)">Ouvrir</button>
+    <button type="button" class="btn sec" id="btnEnregistrer" data-ico="enregistrer" title="Enregistrer tous les scénarios dans un fichier .json, à ranger avec les pièces de l'affaire">Enregistrer</button>
+    <input type="file" id="fichierProjet" accept=".json,application/json" hidden>
+    <button type="button" class="btn sec" id="btnImprimer" data-ico="imprimer" title="Fiche de synthèse via l'impression du navigateur">Imprimer / PDF</button>
+    <button type="button" class="btn sec" id="btnExport" data-ico="presse_papier" title="Copier la fiche de synthèse au format texte">Copier la synthèse</button>
+    <button type="button" class="bouton-icone" id="btnTheme" aria-label="Changer de thème"></button>
+    <button type="button" class="bouton-icone" id="btnStats" data-ico="engrenage" aria-label="À propos et sources" title="À propos de l'outil"></button>
+  </div>
+</header>
+
+<dialog id="dlgStats" class="modale noprint">
+  <div class="modale-tete">
+    <h2 id="dlgStatsTitre" data-ico="engrenage" data-ico-taille="15">À propos de l'outil</h2>
+    <span class="espace"></span>
+    <button type="button" class="bouton-icone" id="btnStatsFermer" data-ico="fermer" aria-label="Fermer"></button>
+  </div>
+  <div class="modale-corps" id="statsCorps"></div>
+</dialog>
+
+<div id="popAide" popover="auto" role="tooltip"></div>
+
+<div class="wrap">
+
+  <div class="tabs noprint" id="barreScenarios"></div>
+
+  <div class="entete-impression">
+    <b>Fiche de dimensionnement ECS et bouclage</b><br>
+    <span id="impressionMeta"></span>
+  </div>
+
+  <main class="cols">
+    <div id="zoneSaisie">
+      <div class="panel">
+        <h2 data-ico="dossier">Projet et usage</h2>
+        <div class="body">
+          <div class="fld" style="margin-bottom:12px">
+            <label for="inpProjet">Nom du projet / scénario</label>
+            <input type="text" id="inpProjet" placeholder="Ex. : Résidence Les Tilleuls - 48 logements">
+          </div>
+          <div class="fld" style="margin-bottom:12px">
+            <label for="selUsage">Type de bâtiment / usage</label>
+            <select id="selUsage"></select>
+          </div>
+          <div class="grid" id="zoneChampsUsage"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 data-ico="reglages">Hypothèses générales</h2>
+        <div class="body">
+          <div class="grid" id="zoneHypotheses"></div>
+          <div class="notice">Les valeurs préremplies sont des hypothèses par défaut sourcées (voir "Méthode et hypothèses"), à ajuster selon le projet. Un champ sur fond ambre a été modifié par rapport au défaut.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 data-ico="boucle">Maintien en température</h2>
+        <div class="body">
+          <div class="grid" id="zoneBouclage"></div>
+          <div class="schema" id="zoneSchema"></div>
+          <div class="notice">Le couple aller plus retour n'existe que pour un réseau bouclé. Le traçage électrique n'a qu'un aller, et une distribution courte peut se passer de maintien : les champs sans objet disparaissent selon le mode retenu.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 data-ico="verifier">Vérification d'une installation existante <small>facultatif, laisser à 0 sinon</small></h2>
+        <div class="body">
+          <div class="grid" id="zoneVerif"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="colResultats">
+      <div class="panel">
+        <h2 data-ico="jauge">Résultats</h2>
+        <div class="body" id="zoneResultats"></div>
+      </div>
+      <div class="panel">
+        <h2 data-ico="livre">Méthode et hypothèses</h2>
+        <div class="body methodo" id="zoneMethodo"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<footer class="pied">
+  <div>Outil d'aide au pré-dimensionnement à usage professionnel. Les résultats sont des ordres de grandeur à valider par une étude détaillée ; ils ne se substituent ni aux textes réglementaires ni aux règles de l'art (arrêté du 30 novembre 2005, NF DTU 60.11, guides COSTIC et RAGE/PACTE). Sources détaillées : docs/methodes.md du projet.</div>
+  <div class="noprint">Aucune donnée n'est transmise : tout se calcule dans le navigateur. Les scénarios sont conservés localement (localStorage) ; utilisez « Enregistrer » pour en garder un fichier hors du navigateur.</div>
+</footer>
+
+<script>
+"use strict";
+/* ================================================================
+   SECTION 1 - CONSTANTES ET DONNEES DE REFERENCE (toutes sourcées)
+   Détail des valeurs et niveaux de confiance : docs/methodes.md.
+   ================================================================ */
+
+/* Registre des sources. Les codes entre crochets employés dans les aides et les résultats
+   renvoient à ce tableau, que le panneau "À propos" affiche tel quel : la liste des sources
+   n'est écrite qu'une fois et ne peut donc pas diverger de ce que l'outil utilise. */
+const SOURCES = [
+  { code: "G1", titre: "ADEME/COSTIC 2016, Les besoins d'ECS en habitat individuel et collectif",
+    url: "https://www.costic.com/ressources/documentation-et-outils/guide-sur-les-besoins-deau-chaude-sanitaire-en-habitat-individuel-et" },
+  { code: "G2", titre: "COSTIC/GRDF/ADEME 2020, Vers une meilleure connaissance des besoins d'ECS en tertiaire",
+    url: "https://www.mapes-pdl.fr/wp-content/uploads/2020/10/ECS-ADEME-COSTIC-Besoins-ECS-tertiaire.pdf" },
+  { code: "S1", titre: "ADEME/EDF/GRDF/COSTIC 2019, Le dimensionnement des systèmes de production d'ECS",
+    url: "https://cegibat.grdf.fr/pdf/7984/3090" },
+  { code: "S2", titre: "ThermExcel, programme ECSTHERM (professionnel, non normatif)",
+    url: "https://www.thermexcel.com/french/divers/ThermExcel%20-%20Production%20ECS.pdf" },
+  { code: "S3", titre: "Cegibat GRDF, dossiers besoins ECS santé et hôtellerie",
+    url: "https://cegibat.grdf.fr/dossier-techniques/besoin-eau-chaude-sanitaire-etablissements-sante" },
+  { code: "S4", titre: "Livret SOCOL 2021, Eau technique",
+    url: "https://www.solaire-collectif.fr/photo/img/Livreteautechnique/210208_Livret-SOCOL-Eau-Technique_VF.pdf" },
+  { code: "B1", titre: "COSTIC/ADEME 2021, La conception des réseaux bouclés d'ECS",
+    url: "https://cegibat.grdf.fr/sites/default/files/assets/GUIDE%20bouclage-Fev%202021-FF.pdf" },
+  { code: "B2", titre: "RAGE/PACTE 2014, Installations d'eau chaude sanitaire",
+    url: "https://www.programmepacte.fr/sites/default/files/pdf/guide-rage-installations-eau-chaude-sanitaire-2014-11_0.pdf" },
+  { code: "B3", titre: "Article 36 de l'arrêté du 23/06/1978 modifié par l'arrêté du 30/11/2005",
+    url: "https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000006828036" },
+  { code: "T1", titre: "Energie+ (UCLouvain), Choisir le réseau d'eau chaude sanitaire (traçage électrique)",
+    url: "https://energieplus-lesite.be/concevoir/eau-chaude-sanitaire3/concevoir-globalement-ecs/choisir-le-reseau-d-eau-chaude-sanitaire/" },
+  { code: "T2", titre: "Batirama, Réseaux d'eau chaude : bouclage ou cordon chauffant ?",
+    url: "https://www.batirama.com/article/1512-reseaux-d-eau-chaude-bouclage-ou-cordon-chauffant.html" }
+];
+
+const C_EAU = 1.163e-3; // kWh/(L.K), confirmé COSTIC (1,16 arrondi) et ThermExcel
+
+// Coefficients d'équivalence "logement standard" [G1] fig. 13 et 29
+const COEF_LGT = {
+  social: { T1: 0.6, T2: 0.7, T3: 1.0, T4: 1.4, T5: 1.8, T6: 1.9 },
+  prive:  { T1: 0.6, T2: 0.7, T3: 0.9, T4: 1.1, T5: 1.3, T6: 1.4 }
+};
+
+// Classes d'isolation NF EN 12828 : k maxi (W/m.K) = a x d + b, d = De tube nu en m ([B1] annexe 1)
+const CLASSES_ISOL = {
+  1: { a: 3.3, b: 0.22 }, 2: { a: 2.6, b: 0.20 }, 3: { a: 2.0, b: 0.18 },
+  4: { a: 1.5, b: 0.16 }, 5: { a: 1.1, b: 0.14 }, 6: { a: 0.8, b: 0.12 }
+};
+
+/* Débits par diamètre, à la vitesse minimale de 0,2 m/s et à la vitesse maximale retenue
+   pour chaque matériau. Cuivre et PVC-C : valeurs publiées par [B1] fig. 45 p. 55, reprises
+   telles quelles (le guide arrondit, ne pas les recalculer). Multicouche : le guide donne
+   les diamètres extérieurs en annexe 1 mais aucune table de débits, les valeurs sont donc
+   calculées sur des diamètres intérieurs commerciaux courants, qui varient d'un fabricant à
+   l'autre. Le diamètre intérieur minimal d'un retour est de 12 mm ([B1] fig. 45). */
+function debitCalcule(diMm, v) { return Math.round(Math.PI * Math.pow(diMm / 1000, 2) / 4 * v * 3.6e6); }
+function tubesCalcules(paires, vmax) {
+  return paires.map(([di, de]) => ({ di, de, q02: debitCalcule(di, 0.2), qmax: debitCalcule(di, vmax) }));
+}
+
+const MATERIAUX = {
+  cuivre: {
+    label: "Cuivre", vmax: 0.3, publie: true,
+    note: "Retour cuivre : vitesse conseillée 0,3 m/s maxi en permanent pour limiter la corrosion-érosion aux tés et raccords [B1].",
+    tubes: [
+      { di: 12, de: 14, q02: 85,   qmax: 120 },
+      { di: 13, de: 15, q02: 100,  qmax: 140 },
+      { di: 14, de: 16, q02: 115,  qmax: 165 },
+      { di: 16, de: 18, q02: 145,  qmax: 215 },
+      { di: 20, de: 22, q02: 230,  qmax: 335 },
+      { di: 26, de: 28, q02: 385,  qmax: 570 },
+      { di: 33, de: 35, q02: 620,  qmax: 920 },
+      { di: 38, de: 40, q02: 820,  qmax: 1220 },
+      { di: 40, de: 42, q02: 905,  qmax: 1355 },
+      { di: 51, de: 54, q02: 1475, qmax: 2205 },
+      { di: 52, de: 54, q02: 1530, qmax: 2290 },
+      { di: 60, de: 64, q02: 2040, qmax: 3050 }
+    ]
+  },
+  pvcc25: {
+    label: "PVC-C PN25", vmax: 0.5, publie: true,
+    note: "Vitesse limitée à 0,5 m/s [B1].",
+    tubes: [
+      { di: 12.4, de: 16, q02: 90,   qmax: 215 },
+      { di: 15.4, de: 20, q02: 135,  qmax: 335 },
+      { di: 19.4, de: 25, q02: 215,  qmax: 530 },
+      { di: 24.8, de: 32, q02: 350,  qmax: 865 },
+      { di: 31,   de: 40, q02: 545,  qmax: 1355 },
+      { di: 38.8, de: 50, q02: 855,  qmax: 2125 },
+      { di: 48.8, de: 63, q02: 1350, qmax: 3365 }
+    ]
+  },
+  pvcc16: {
+    label: "PVC-C PN16", vmax: 0.5, publie: true,
+    note: "Vitesse limitée à 0,5 m/s [B1].",
+    tubes: [
+      { di: 21.2, de: 25, q02: 255,  qmax: 635 },
+      { di: 27.2, de: 32, q02: 420,  qmax: 1045 },
+      { di: 34,   de: 40, q02: 655,  qmax: 1630 },
+      { di: 42.6, de: 50, q02: 1030, qmax: 2565 },
+      { di: 53.6, de: 63, q02: 1625, qmax: 4060 },
+      { di: 63.8, de: 75, q02: 2305, qmax: 5750 }
+    ]
+  },
+  multi: {
+    label: "Multicouche", vmax: 0.5, publie: false,
+    note: "Vitesse limitée à 0,5 m/s [B1]. Diamètres intérieurs commerciaux courants, non publiés par le guide : vérifier sur la documentation du fabricant retenu.",
+    tubes: tubesCalcules([[12, 16], [14, 18], [16, 20], [20, 26], [26, 32], [33, 40], [42, 50], [54, 63]], 0.5)
+  }
+};
+function mat(id) { return MATERIAUX[id] || MATERIAUX.cuivre; }
+function tubeDe(idMat, de) {
+  const t = mat(idMat).tubes.filter(x => x.de === Number(de));
+  return t.length ? t[t.length - 1] : mat(idMat).tubes[0];
+}
+
+const VOLUMES_STD = [200, 300, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000];
+
+/* ----------------------------------------------------------------
+   Définition des usages : champs de saisie et ratios par défaut.
+   Chaque ratio porte sa source et son niveau de confiance.
+   ---------------------------------------------------------------- */
+const USAGES = {
+  logement: {
+    label: "Logement collectif / individuel",
+    champs: [
+      { id: "parc", label: "Parc", type: "select", def: "social",
+        options: [{ v: "social", t: "Social" }, { v: "prive", t: "Privé" }],
+        aide: "Influe sur l'occupation conventionnelle par typologie [G1]." },
+      { id: "typo", label: "Composition (nombre de logements par typologie)", type: "typo", large: true,
+        def: { T1: 0, T2: 10, T3: 20, T4: 10, T5: 0, T6: 0 } },
+      { id: "ratioStd", label: "Besoin moyen par logement standard", type: "number", def: 70, min: 0, step: 5, unite: "L/j à 60 °C",
+        aide: "70 L/j/logement standard à 60 °C, valeur mesurée échelle immeuble [G1] p. 14 (125 L/j à 40 °C). Confiance haute." },
+      { id: "mode", label: "Mode de production", type: "select", def: "permanente",
+        options: [
+          { v: "permanente", t: "Échangeur + ballon, charge permanente" },
+          { v: "arrets", t: "Échangeur + ballon, avec arrêts de circulation" },
+          { v: "accumulation", t: "Accumulation pure (reconstitution nocturne)" }
+        ],
+        aide: "Couples volume/puissance selon abaques COSTIC [S1]. L'instantané pur est déconseillé par le guide (affiché à titre d'information dans les résultats)." },
+      { id: "bclRech", label: "Bouclage réchauffé par la production ECS", type: "checkbox", def: true,
+        si: sc => modeMaintien(sc) === "boucle",
+        aide: "Si oui : surpuissance 2,5 x pertes du bouclage [S1] p. 41 (3 à 5 x selon raccordement, [B1] fig. 82)." }
+    ]
+  },
+  bureaux: {
+    label: "Tertiaire / bureaux",
+    champs: [
+      { id: "employes", label: "Nombre d'employés", type: "number", def: 100, min: 0, step: 5, unite: "personnes" },
+      { id: "ratio", label: "Besoin par employé", type: "number", def: 7.5, min: 0, step: 0.5, unite: "L/j ouvré à 40 °C",
+        aide: "5 à 10 L/employé/j ouvré à 40 °C, hors douches et restaurant d'entreprise [G2] fig. 144. Confiance haute." },
+      { id: "fracPointe", label: "Part du besoin sur la pointe", type: "number", def: 25, min: 1, max: 100, step: 5, unite: "%",
+        aide: "Hypothèse de travail NON normée, à ajuster (pas de profil publié pour les bureaux)." },
+      { id: "dureePointe", label: "Durée de la pointe", type: "number", def: 1, min: 0.25, step: 0.25, unite: "h" }
+    ]
+  },
+  hotel: {
+    label: "Hôtellerie",
+    champs: [
+      { id: "chambres", label: "Nombre de chambres", type: "number", def: 50, min: 0, step: 1, unite: "chambres" },
+      { id: "standing", label: "Standing", type: "select", def: "e3",
+        options: [
+          { v: "e12", t: "1-2 étoiles (valeur à valider)" },
+          { v: "e3", t: "3 étoiles" },
+          { v: "e4", t: "4 étoiles" },
+          { v: "e5", t: "5 étoiles (échantillon faible)" }
+        ],
+        aide: "Ratios par nuitée [G2] : 3 ét. 78 L, 4 ét. 108 L à 40 °C (mesurés, confiance haute) ; 5 ét. environ 230 L (4 hôtels, confiance moyenne) ; 1-2 ét. : pas de valeur mesurée fiable, défaut 55 L par recoupement, confiance faible." },
+      { id: "ratioNuitee", label: "Besoin par nuitée (modifiable)", type: "number", def: null, min: 0, step: 1, unite: "L/nuitée à 40 °C",
+        aide: "Prérempli selon le standing. Valeur mesurée sur hôtels-restaurants (restauration des clients incluse pour les 3 étoiles), hors lingerie." },
+      { id: "tauxOcc", label: "Taux d'occupation de dimensionnement", type: "number", def: 100, min: 0, max: 100, step: 5, unite: "%",
+        aide: "Garder 100 % pour dimensionner (pleine occupation)." },
+      { id: "clientsCh", label: "Clients par chambre occupée", type: "number", def: 1.6, min: 1, step: 0.1, unite: "clients",
+        aide: "Environ 1,6 client par chambre occupée (INSEE/DGE cités dans [G2])." },
+      { id: "lingerie", label: "Lingerie traitée sur place à l'ECS", type: "checkbox", def: false,
+        aide: "Ajoute 9 L/chambre occupée/j à 40 °C (fourchette 4 à 15, [S3], confiance moyenne)." },
+      { id: "repasExt", label: "Repas supplémentaires (clientèle extérieure)", type: "number", def: 0, min: 0, step: 10, unite: "repas/j",
+        aide: "15 L/repas à 40 °C (restauration traditionnelle [G2]). Ne pas compter la restauration des clients, déjà incluse dans le ratio par nuitée." },
+      { id: "fracPointe", label: "Part du besoin sur la pointe", type: "number", def: 60, min: 1, max: 100, step: 5, unite: "%",
+        aide: "Pointe 2 h = 60 % de la consommation journalière, hôtels de tourisme [S2] p. 22 (non normatif) ; pointe du matin dominante [S3]." },
+      { id: "dureePointe", label: "Durée de la pointe", type: "number", def: 2, min: 0.25, step: 0.25, unite: "h" }
+    ]
+  },
+  restaurant: {
+    label: "Restauration",
+    champs: [
+      { id: "typeR", label: "Type de restauration", type: "select", def: "trad",
+        options: [
+          { v: "collLFf", t: "Collective, liaison froide, lave-vaisselle eau froide" },
+          { v: "collLFe", t: "Collective, liaison froide, lave-vaisselle ECS" },
+          { v: "collCPf", t: "Collective, cuisine sur place, lave-vaisselle eau froide" },
+          { v: "collCPe", t: "Collective, cuisine sur place, lave-vaisselle ECS" },
+          { v: "rapide", t: "Restauration rapide / self" },
+          { v: "trad", t: "Restauration traditionnelle" },
+          { v: "gastro", t: "Restauration gastronomique" }
+        ],
+        aide: "Ratios [G2] fig. 144 et section 3.3 (L/repas à 40 °C) : 2-3 ; 5-10 ; 5-15 ; 10-25 ; 7-14 ; 15-35 ; 22-40. Défaut = milieu de fourchette." },
+      { id: "ratioRepas", label: "Besoin par repas (modifiable)", type: "number", def: null, min: 0, step: 0.5, unite: "L/repas à 40 °C",
+        aide: "Prérempli selon le type de restauration." },
+      { id: "repasJour", label: "Repas servis par jour", type: "number", def: 200, min: 0, step: 10, unite: "repas/j" },
+      { id: "repasService", label: "Repas du service de pointe", type: "number", def: 120, min: 0, step: 10, unite: "repas",
+        aide: "La pointe est structurelle : tous les repas du service sont préparés et plongés pendant le service." },
+      { id: "dureePointe", label: "Durée du service de pointe", type: "number", def: 2, min: 0.5, step: 0.25, unite: "h" }
+    ]
+  },
+  sante: {
+    label: "Santé (EHPAD, hôpital, clinique)",
+    champs: [
+      { id: "typeE", label: "Type d'établissement", type: "select", def: "ehpadRest",
+        options: [
+          { v: "ehpadSimple", t: "EHPAD sans restauration ni lingerie ECS" },
+          { v: "ehpadRest", t: "EHPAD, restauration ECS, sans lingerie" },
+          { v: "ehpadRestLing", t: "EHPAD, restauration + lingerie ECS" },
+          { v: "ehpadCuisLing", t: "EHPAD, cuisine sur place + lingerie ECS" },
+          { v: "hopital", t: "Hôpital / clinique" }
+        ],
+        aide: "Ratios [G2] fig. 144 (L/lit/j à 40 °C) : 10-20 ; 20-40 ; 30-65 ; 40-95 ; hôpitaux 15-90 (référence Cegibat 80-100). Défaut = milieu de fourchette. Cliniques : pas de valeur propre, fourchette hôpitaux." },
+      { id: "ratioLit", label: "Besoin par lit (modifiable)", type: "number", def: null, min: 0, step: 1, unite: "L/lit/j à 40 °C",
+        aide: "Prérempli selon le type d'établissement." },
+      { id: "lits", label: "Nombre de lits", type: "number", def: 80, min: 0, step: 5, unite: "lits" },
+      { id: "fracPointe", label: "Part du besoin sur la pointe", type: "number", def: 40, min: 1, max: 100, step: 5, unite: "%",
+        aide: "Hypothèse de travail NON normée, à ajuster. Pic dominant 8 h - 10 h ; pointe 10 min jusqu'à 20 % du besoin journalier en EHPAD [S3]." },
+      { id: "dureePointe", label: "Durée de la pointe", type: "number", def: 2, min: 0.25, step: 0.25, unite: "h" }
+    ]
+  },
+  scolaire: {
+    label: "Scolaire",
+    champs: [
+      { id: "elevesExt", label: "Élèves externes (sans repas)", type: "number", def: 0, min: 0, step: 10, unite: "élèves",
+        aide: "2 à 4 L/élève/j de classe à 40 °C [G2], défaut 3." },
+      { id: "elevesDP", label: "Élèves demi-pensionnaires", type: "number", def: 400, min: 0, step: 10, unite: "élèves" },
+      { id: "typeDP", label: "Restauration de la demi-pension", type: "select", def: "lfECS",
+        options: [
+          { v: "lfFroid", t: "Liaison froide, lave-vaisselle eau froide" },
+          { v: "lfECS", t: "Liaison froide, lave-vaisselle ECS" },
+          { v: "cpFroid", t: "Cuisine sur place, lave-vaisselle eau froide" },
+          { v: "cpECS", t: "Cuisine sur place, lave-vaisselle ECS" }
+        ],
+        aide: "Ratios [G2] fig. 144 (L/élève DP/j à 40 °C) : 4-7 ; 7-12 ; 7-14 ; 12-21. Défaut = milieu de fourchette." },
+      { id: "internes", label: "Internes (hébergement)", type: "number", def: 0, min: 0, step: 10, unite: "lits",
+        aide: "35 L/lit/j à 60 °C, hébergement seul (Energie+ [G4], confiance moyenne), soit environ 60 L à 40 °C." },
+      { id: "fracPointe", label: "Part du besoin sur la pointe", type: "number", def: 50, min: 1, max: 100, step: 5, unite: "%",
+        aide: "Hypothèse de travail NON normée (service de midi), à ajuster." },
+      { id: "dureePointe", label: "Durée de la pointe", type: "number", def: 1.5, min: 0.25, step: 0.25, unite: "h" }
+    ]
+  },
+  sport: {
+    label: "Sport / vestiaires collectifs",
+    champs: [
+      { id: "typeS", label: "Type d'équipement", type: "select", def: "salle",
+        options: [
+          { v: "salle", t: "Gymnase / sports en salle" },
+          { v: "stade", t: "Stade (football, rugby)" },
+          { v: "piscine", t: "Piscine" }
+        ],
+        aide: "Ratios [G2] fig. 114 (L/pratiquant à 40 °C) : salle 45-50 ; stade 65-75 ; piscine 10-30 (par baigneur). Défaut = milieu de fourchette. Confiance moyenne (synthèse bibliographique)." },
+      { id: "ratioPrat", label: "Besoin par pratiquant (modifiable)", type: "number", def: null, min: 0, step: 1, unite: "L/pratiquant à 40 °C",
+        aide: "Prérempli selon le type d'équipement. Très dépendant de la fréquentation réelle des douches [G2]." },
+      { id: "pratJour", label: "Pratiquants par jour", type: "number", def: 200, min: 0, step: 10, unite: "pratiquants/j" },
+      { id: "pratPointe", label: "Pratiquants au créneau de pointe", type: "number", def: 60, min: 0, step: 5, unite: "pratiquants",
+        aide: "La pointe est structurelle : douches à la fin du créneau (2 équipes + remplaçants pour un stade, par exemple)." },
+      { id: "dureePointe", label: "Durée du créneau de douches", type: "number", def: 0.5, min: 0.25, step: 0.25, unite: "h" }
+    ]
+  }
+};
+
+// Ratios dépendant d'un sous-type (préremplissage du champ modifiable associé)
+const RATIOS_LIES = {
+  hotel: { champ: "ratioNuitee", selon: "standing",
+    valeurs: { e12: 55, e3: 78, e4: 108, e5: 230 } },
+  restaurant: { champ: "ratioRepas", selon: "typeR",
+    valeurs: { collLFf: 2.5, collLFe: 7.5, collCPf: 10, collCPe: 17.5, rapide: 10.5, trad: 25, gastro: 31 } },
+  sante: { champ: "ratioLit", selon: "typeE",
+    valeurs: { ehpadSimple: 15, ehpadRest: 30, ehpadRestLing: 47.5, ehpadCuisLing: 67.5, hopital: 80 } },
+  sport: { champ: "ratioPrat", selon: "typeS",
+    valeurs: { salle: 47.5, stade: 70, piscine: 20 } }
+};
+const RATIO_SCOLAIRE_DP = { lfFroid: 5.5, lfECS: 9.5, cpFroid: 10.5, cpECS: 16.5 };
+
+/* Modes de production en tertiaire.
+   COSTIC ne publie pas d'abaques volume/puissance par mode hors habitat : la méthode reste
+   le bilan sur la pointe, identique pour tous les modes. Le mode ne change donc pas la
+   physique, il fixe le point de fonctionnement visé sur la courbe volume/puissance et
+   l'efficacité de stockage de la technologie associée.
+   Efficacités : ballon à échangeur incorporé 0,5 à 0,8 (Energie+) ; ballon bien stratifié
+   chargé par un échangeur externe 0,80 à 0,95 (ThermExcel [S2]). */
+const MODES_TERT = {
+  instantane: { label: "Instantané (échangeur seul, sans stockage)", R: 0.9,
+    aide: "Aucun stockage : toute la pointe passe par l'échangeur. Déconseillé par le guide COSTIC (puissance élevée, cycles courts, faibles taux de charge)." },
+  semiInst: { label: "Semi-instantané (échangeur + petit ballon)", R: 0.9,
+    aide: "Petit ballon écrêtant la pointe, chargé en continu par un échangeur externe. Efficacité 0,90 par défaut (ballon bien stratifié, [S2] 0,80-0,95)." },
+  semiAccu: { label: "Semi-accumulation (échangeur + ballon)", R: 0.85,
+    aide: "Ballon dimensionné sur la pointe, chargé par un échangeur externe comme l'indique le nom du mode. Efficacité 0,85 par défaut, milieu de la fourchette 0,80-0,95 donnée par [S2] pour un ballon stratifié chargé de cette façon. Descendre vers 0,5-0,8 (Energie+) si le ballon a au contraire un échangeur incorporé." },
+  accumulation: { label: "Accumulation (stock de la journée, recharge hors pointe)", R: 0.9,
+    aide: "Le stockage couvre le besoin journalier, reconstitué pendant la seule fenêtre de recharge. Efficacité 0,90 par défaut (ballon de stockage stratifié, [S2])." }
+};
+function modeTert(sc) {
+  const v = sc.saisies["modeT"];
+  return (v && MODES_TERT[v]) ? v : "semiAccu";
+}
+const CHAMP_MODE_TERT = {
+  id: "modeT", label: "Mode de production", type: "select", def: "semiAccu",
+  options: Object.keys(MODES_TERT).map(v => ({ v, t: MODES_TERT[v].label })),
+  aide: sc => MODES_TERT[modeTert(sc)].aide +
+    " Le mode ne change pas la méthode (bilan de pointe) : il fixe le point retenu sur la courbe volume/puissance et l'efficacité de stockage par défaut."
+};
+
+/* Fenêtre de recharge en mode accumulation : temps réellement disponible avant la pointe
+   suivante, déduit du profil journalier de l'usage (une seule pointe le matin pour un hôtel,
+   deux services pour un restaurant, créneaux successifs pour un gymnase).
+   HYPOTHÈSE DE TRAVAIL NON NORMÉE, signalée comme telle dans l'interface : c'est elle qui
+   fixe la puissance en accumulation.
+   Hors accumulation, la fenêtre reste à 4 h : on ne dimensionne pas un semi-accumulateur sur
+   le temps disponible mais sur un temps de remontée en température visé, sinon le ballon
+   grossit sans fin pour un gain de puissance négligeable. */
+const FENETRE_RECHARGE = { bureaux: 8, hotel: 20, restaurant: 5, sante: 10, scolaire: 18, sport: 3 };
+const FENETRE_SEMI = 4;
+
+// Hypothèses générales (communes à tous les usages)
+const HYPOTHESES = [
+  { id: "tef", label: "Température d'eau froide (dimensionnement)", type: "number", def: 10, min: 1, max: 20, step: 1, unite: "°C",
+    aide: "10 °C = base des abaques COSTIC [S1] ; 9 °C = minimum hivernal mesuré [G1] ; 16 °C = moyenne annuelle." },
+  { id: "tsto", label: "Température de stockage / production", type: "number", def: 60, min: 55, max: 90, step: 1, unite: "°C",
+    aide: "60 °C recommandé [B1] p. 9. Stockage total de 400 L et plus : 55 °C mini permanent ou montée quotidienne (arrêté du 30/11/2005)." },
+  { id: "coefR", label: "Efficacité du stockage (stratification)", type: "number",
+    def: sc => (sc.usage === "logement") ? 0.85 : MODES_TERT[modeTert(sc)].R,
+    min: 0.5, max: 1, step: 0.05, unite: "",
+    aide: "Dépend de la technologie du ballon : 0,5 à 0,8 pour un ballon à échangeur incorporé (Energie+), 0,80 à 0,95 pour un ballon stratifié chargé par un échangeur externe ([S2]). Prérempli par le mode de production, à recaler sur le matériel réel. Sans objet pour les abaques COSTIC logement (déjà intégré)." },
+  { id: "tr", label: "Fenêtre de recharge du stockage", type: "number",
+    def: sc => (sc.usage === "logement") ? 4
+      : (modeTert(sc) === "accumulation" ? (FENETRE_RECHARGE[sc.usage] || 8) : FENETRE_SEMI),
+    min: 0.5, max: 24, step: 0.5, unite: "h",
+    aide: "Temps laissé au générateur pour reconstituer le stock. Hors accumulation : temps de remontée en température visé après la pointe, 4 h par défaut. En accumulation : temps réellement disponible avant la pointe suivante, déduit du profil journalier de l'usage (hypothèse de travail NON normée). À réduire si la recharge est limitée aux heures creuses. Accumulation nocturne en logement : 6 à 8 h [S1]." }
+];
+
+// Champs bouclage
+/* Mode de maintien en température. Le couple aller + retour n'existe que pour un réseau
+   bouclé : le traçage électrique remplace le retour par un ruban chauffant posé sur l'aller,
+   et une distribution courte peut se passer de tout maintien. */
+const MAINTIEN = {
+  boucle: { label: "Réseau bouclé (aller + retour + circulateur)",
+    aide: "Recirculation permanente. Le retour ramène l'eau vers la production, un circulateur compense les pertes. C'est le cas traité par le guide COSTIC [B1] et le NF DTU 60.11." },
+  tracage: { label: "Traçage électrique (ruban chauffant, sans retour)",
+    aide: "Pas de canalisation de retour ni de circulateur : un cordon chauffant posé le long de l'aller compense les pertes en ligne. Environ 7 W/m avec un calorifuge correct (Energie+). Attention : plus de circulation en période de non-puisage, et une panne de cordon passe facilement inaperçue, d'où un risque légionelles accru. À réserver aux distributions à puisages réguliers." },
+  sans: { label: "Sans maintien en température (antennes courtes)",
+    aide: "Ni retour ni traçage. Admis seulement si le volume entre production et point de puisage le plus éloigné reste inférieur ou égal à 3 litres (arrêté du 30/11/2005), et si la longueur d'antenne ne dépasse pas 8 m (NF DTU 60.11 P1-2, habitation et bureaux)." }
+};
+
+/* Architectures de bouclage et écarts de pertes thermiques publiés par [B1] fig. 15 p. 18-20,
+   calculés sur l'immeuble de référence de 12 logements, par rapport à une distribution
+   traditionnelle en colonnes montantes. Le guide précise que les écarts de longueurs
+   correspondent pratiquement aux écarts de pertes, l'influence des diamètres étant limitée à
+   niveau d'isolation identique : appliquer le pourcentage aux pertes est donc légitime.
+   Ces écarts dépendent de la forme du bâtiment : à ne pas utiliser si les longueurs saisies
+   sont celles du réseau réellement tracé. */
+const ARCHI_BOUCLAGE = {
+  colonnes: { label: "Colonnes montantes (traditionnel)", k: 1.00,
+    aide: "Référence du guide [B1] : aucune correction appliquée. Distribution verticale très utilisée en habitat collectif, colonnes en gaines techniques. À garder si les longueurs saisies sont celles du réseau réellement tracé." },
+  horizontale: { label: "Distribution horizontale par étage", k: 1.05,
+    aide: "Pertes environ 5 % plus élevées que les colonnes montantes sur l'immeuble de référence R+2, et jusqu'à 30 % sur un EHPAD R+3 ([B1] fig. 16) : l'écart dépend fortement de la forme du bâtiment. Recommandée en établissement de santé, où elle permet des coupures d'eau par service." },
+  parapluieAller: { label: "Parapluie, collecteur aller vertical commun", k: 0.93,
+    aide: "Colonnes avec passage en faux-plafond au dernier niveau. Retours plus courts : longueurs -9 %, pertes -7 % ([B1] fig. 15). En contrepartie le collecteur d'alimentation est plus long." },
+  parapluieRetour: { label: "Parapluie, collecteur retour vertical commun", k: 0.91,
+    aide: "Longueurs -9 %, pertes -9 % ([B1] fig. 15). Attention aux retours inverses si les clapets contrôlables défaillent, et aux vannes d'équilibrage moins accessibles." },
+  parapluieColonne: { label: "Parapluie, première colonne commune", k: 0.83,
+    aide: "Une des configurations les plus économes : longueurs -20 %, pertes -17 % ([B1] fig. 15). En contrepartie la première colonne est de plus gros diamètre, et une coupure dessus prive tout le bâtiment." },
+  uInverse: { label: "Colonnes en U inversé", k: 0.84,
+    aide: "Longueurs -18 %, pertes -16 % ([B1] fig. 15). Divise par deux le nombre de boucles, réduit le débit total et simplifie l'équilibrage. Impose un passage en faux-plafond au dernier niveau." },
+  horizCourt: { label: "Horizontale avec retours plus courts", k: 0.83,
+    aide: "Longueurs -21 %, pertes -17 % ([B1] fig. 15). Débits de bouclage plus faibles et équilibrage simplifié, mais mise en oeuvre plus onéreuse et multiplication des coudes, sensibles à la corrosion-érosion en cuivre." }
+};
+
+const CHAMPS_BOUCLAGE = [
+  { id: "bMaintien", label: "Maintien en température", type: "select", def: "boucle",
+    options: Object.keys(MAINTIEN).map(v => ({ v, t: MAINTIEN[v].label })),
+    aide: sc => MAINTIEN[modeMaintien(sc)].aide },
+  { id: "bArchi", label: "Architecture du bouclage", type: "select", def: "colonnes",
+    options: Object.keys(ARCHI_BOUCLAGE).map(v => ({ v, t: ARCHI_BOUCLAGE[v].label })),
+    si: sc => modeMaintien(sc) === "boucle",
+    aide: sc => ARCHI_BOUCLAGE[modeArchi(sc)].aide },
+  { id: "bNbBoucles", label: "Nombre de boucles", type: "number", def: 1, min: 1, max: 50, step: 1, unite: "boucles",
+    si: sc => modeMaintien(sc) === "boucle",
+    aide: "Le débit total se répartit entre les boucles : chaque retour est dimensionné pour sa part, le collecteur pour le total. Un réseau long en une seule boucle conduit à un retour démesuré. Attention au multibouclage, que [B1] proscrit : trop de boucles impose un débit total plus élevé (plancher de 0,2 m/s dans chaque retour) et devient ingérable à l'exploitation." },
+  { id: "bLa", label: "Longueur du réseau maintenu en température", type: "number", def: 100, min: 0, step: 5, unite: "m",
+    si: sc => modeMaintien(sc) !== "sans",
+    aide: "Longueur de la distribution aller. Une longueur nulle désactive le calcul." },
+  { id: "bLr", label: "Longueur du retour de bouclage", type: "number", def: 0, min: 0, step: 5, unite: "m",
+    si: sc => modeMaintien(sc) === "boucle",
+    aide: "0 = prendre la même longueur que l'aller. Certaines architectures ont un retour nettement plus court que l'aller (parapluie, U inversé, horizontale à retours courts) : saisir alors la longueur réelle." },
+  { id: "bMatAller", label: "Matériau du réseau aller", type: "select", def: "cuivre",
+    options: Object.keys(MATERIAUX).map(v => ({ v, t: MATERIAUX[v].label })),
+    si: sc => modeMaintien(sc) !== "sans",
+    aide: "Détermine les diamètres commerciaux proposés ci-contre. Acier galvanisé à proscrire en bouclage ([B1] p. 67), et jamais en aval d'éléments en cuivre (NF DTU 60.1)." },
+  { id: "bDeAller", label: "Diamètre extérieur moyen de l'aller", type: "select",
+    def: sc => String(diametreDefaut(matAller(sc))),
+    options: sc => mat(matAller(sc)).tubes.map(t => ({ v: String(t.de), t: "De " + t.de + " (" + t.di + "/" + t.de + ")" })),
+    si: sc => modeMaintien(sc) !== "sans",
+    aide: sc => "Diamètre moyen pondéré du réseau aller, en " + mat(matAller(sc)).label + " (pré-dimensionnement). Il fixe les pertes de l'aller via le coefficient de la classe d'isolation." },
+  { id: "bClasse", label: "Classe d'isolation (NF EN 12828)", type: "select", def: "4",
+    options: [1, 2, 3, 4, 5, 6].map(cl => ({ v: String(cl), t: "Classe " + cl + (cl === 4 ? " (recommandée)" : "") })),
+    si: sc => modeMaintien(sc) !== "sans",
+    aide: "Classe 4 minimum recommandée [B1]. k = coefficient maximal de la classe (approche sécuritaire)." },
+  { id: "bTamb", label: "Température ambiante des locaux traversés", type: "number", def: 20, min: -10, max: 30, step: 1, unite: "°C",
+    si: sc => modeMaintien(sc) !== "sans",
+    aide: "Gaine technique 20 °C, sous-sol 10 °C [B1]. Prendre l'ambiance minimale pour dimensionner." },
+  { id: "bChute", label: "Chute de température admissible", type: "number", def: 5, min: 1, max: 7, step: 0.5, unite: "K",
+    si: sc => modeMaintien(sc) === "boucle",
+    aide: "5 K maxi ([B1] p. 51-52 ; jusqu'à 7 K si la production ne descend jamais sous 57 °C). Garantit 50 °C au point le plus défavorisé (arrêté du 30/11/2005)." },
+  { id: "bMatRetour", label: "Matériau du réseau retour", type: "select",
+    def: sc => matAller(sc),
+    options: Object.keys(MATERIAUX).map(v => ({ v, t: MATERIAUX[v].label })),
+    si: sc => modeMaintien(sc) === "boucle",
+    aide: sc => "Reprend par défaut le matériau de l'aller, l'aller et le retour d'une même boucle étant normalement posés dans le même matériau. À changer en cas de rénovation partielle. " + mat(matRetour(sc)).note + (mat(matRetour(sc)).publie ? " Débits par diamètre publiés par [B1] fig. 45." : "") }
+];
+
+const CHAMPS_VERIF = [
+  { id: "vVol", label: "Volume de stockage existant", type: "number", def: 0, min: 0, step: 50, unite: "L" },
+  { id: "vPui", label: "Puissance de production existante", type: "number", def: 0, min: 0, step: 5, unite: "kW" },
+  // Identifiant distinct de l'ancien "vDebit" en L/h : un scénario enregistré avant le
+  // passage en m3/h repart à zéro au lieu d'être relu dans la mauvaise unité.
+  { id: "vDebitM3", label: "Débit de bouclage existant", type: "number", def: 0, min: 0, step: 0.05, unite: "m³/h" }
+];
+
+/* ================================================================
+   SECTION 2 - MOTEUR DE CALCUL (pur, sans DOM)
+   ================================================================ */
+function convVolume(v1, t1, t2, tef) {
+  if (t2 <= tef) return NaN;
+  return v1 * (t1 - tef) / (t2 - tef);
+}
+function kIsolant(classe, deMm) {
+  const c = CLASSES_ISOL[classe];
+  return c.a * (deMm / 1000) + c.b;
+}
+
+// ---- Bouclage : pertes, débit, diamètre retour, puissance ----
+// Lectures sûres des sélecteurs de bouclage, y compris avant toute saisie.
+function modeMaintien(sc) {
+  const v = sc.saisies ? sc.saisies["bMaintien"] : null;
+  return (v && MAINTIEN[v]) ? v : "boucle";
+}
+function matAller(sc) {
+  const v = sc.saisies ? sc.saisies["bMatAller"] : null;
+  return (v && MATERIAUX[v]) ? v : "cuivre";
+}
+function matRetour(sc) {
+  const v = sc.saisies ? sc.saisies["bMatRetour"] : null;
+  return (v && MATERIAUX[v]) ? v : matAller(sc);
+}
+// Diamètre proposé par défaut : le premier au-dessus de 25 mm extérieurs, ordre de grandeur
+// d'un collecteur d'immeuble, sinon le plus gros de la gamme.
+function diametreDefaut(idMat) {
+  const t = mat(idMat).tubes;
+  const choisi = t.filter(x => x.de >= 25)[0];
+  return (choisi || t[t.length - 1]).de;
+}
+function modeArchi(sc) {
+  const v = sc.saisies ? sc.saisies["bArchi"] : null;
+  return (v && ARCHI_BOUCLAGE[v]) ? v : "colonnes";
+}
+
+/* Bouclage. Trois modes de maintien en température, qui ne se calculent pas de la même
+   façon : le réseau bouclé a un aller et un retour, le traçage électrique n'a que l'aller,
+   et une distribution courte n'a aucun maintien. */
+function calcBouclage(s) {
+  const maintien = MAINTIEN[s.bMaintien] ? s.bMaintien : "boucle";
+  if (maintien === "sans") return { maintien };
+
+  const La = s.bLa;
+  if (!(La > 0)) return null;
+  const classe = parseInt(s.bClasse, 10);
+  const idMatAller = MATERIAUX[s.bMatAller] ? s.bMatAller : "cuivre";
+  const tubeAller = tubeDe(idMatAller, s.bDeAller);
+  const deAller = tubeAller.de;
+  const chute = s.bChute, tamb = s.bTamb, tdep = s.tsto;
+  const archi = ARCHI_BOUCLAGE[s.bArchi] ? s.bArchi : "colonnes";
+  const kArchi = ARCHI_BOUCLAGE[archi].k;
+  const kA = kIsolant(classe, deAller);
+
+  if (maintien === "tracage") {
+    // Un seul tube maintenu en température : pas de retour, donc pas de débit ni de diamètre.
+    const dT = tdep - tamb;   // pas de chute de boucle : le ruban maintient la température
+    if (dT <= 0) return { maintien, erreur: "Température ambiante supérieure à la température de distribution : pertes nulles ou négatives." };
+    const pAller = kA * La * dT * kArchi;
+    return { maintien, archi, kArchi, classe, deAller, La, dT, matAller: idMatAller,
+             pAller, pRetour: 0, pertes: pAller, wParM: pAller / La };
+  }
+
+  // Réseau bouclé
+  const Lr = (s.bLr > 0 ? s.bLr : La);
+  const nb = Math.max(1, Math.round(s.bNbBoucles || 1));
+  // Température moyenne de boucle approchée : départ - chute/2 (calcul tronçon par tronçon dans [B1])
+  const dT = (tdep - chute / 2) - tamb;
+  if (dT <= 0) return { maintien, erreur: "Température ambiante supérieure à la température de boucle : pertes nulles ou négatives." };
+  const idMatRetour = MATERIAUX[s.bMatRetour] ? s.bMatRetour : idMatAller;
+  const TR = mat(idMatRetour).tubes;   // gamme du matériau du retour
+  const plusPetit = q => {
+    for (let i = 0; i < TR.length; i++) if (q <= TR[i].qmax) return { i, depasse: false };
+    return { i: TR.length - 1, depasse: true };
+  };
+
+  let iRet = 0, res = null;
+  for (let iter = 0; iter < 8; iter++) {
+    const kR = kIsolant(classe, TR[iRet].de);
+    const pAller = kA * La * dT * kArchi;
+    const pRetour = kR * Lr * dT * kArchi;
+    const pertes = pAller + pRetour;
+    const qPertes = pertes / (1.16 * chute);        // [B1] p. 57-60
+    // Le débit se partage entre les boucles ; chaque retour garde son plancher de 0,2 m/s.
+    const choix = plusPetit(Math.max(qPertes / nb, TR[iRet].q02));
+    const tube = TR[choix.i];
+    const qParBoucle = Math.max(qPertes / nb, tube.q02);
+    const qTotal = qParBoucle * nb;
+    const coll = plusPetit(qTotal);
+    res = {
+      maintien, archi, kArchi, classe, deAller, chute, La, Lr, dT, nb,
+      matAller: idMatAller, matRetour: idMatRetour,
+      pAller, pRetour, pertes, qPertes,
+      tube, qParBoucle, qRetenu: qTotal,
+      qMin: tube.q02 * nb,                          // plancher total imposé par les 0,2 m/s
+      vitesse: 0.2 * qParBoucle / tube.q02,
+      collecteur: TR[coll.i],
+      vitesseColl: 0.2 * qTotal / TR[coll.i].q02,
+      depasse: choix.depasse, depasseColl: coll.depasse,
+      forceParBoucles: qTotal > qPertes * 1.001     // le plancher de vitesse impose plus que les pertes
+    };
+    if (choix.i === iRet) break;
+    iRet = choix.i;
+  }
+  return res;
+}
+
+// ---- Logement : méthode COSTIC [G1]/[S1] ----
+function calcLogement(s, bcl) {
+  const coefs = COEF_LGT[s.parc] || COEF_LGT.social;
+  const typo = s.typo || {};
+  let n = 0, ns = 0;
+  for (const t of ["T1", "T2", "T3", "T4", "T5", "T6"]) {
+    const nb = Number(typo[t]) || 0;
+    n += nb; ns += nb * coefs[t];
+  }
+  const r = { type: "logement", n, ns, avert: [] };
+  if (n === 0) { r.vide = true; return r; }
+  r.besoinJour60 = s.ratioStd * ns;                       // L/j à 60 °C [G1]
+  r.besoinJour40 = convVolume(r.besoinJour60, 60, 40, 16); // affichage, base Tef 16 °C [G1]
+  r.v10 = 60 * Math.pow(n, 0.503);                        // L à 60 °C, EF 10 °C [S1]
+  r.v1h = 83 * Math.pow(ns, 0.708);                       // L à 60 °C, EF 9 °C [G1]
+  r.v2h = 108 * Math.pow(ns, 0.773);
+  r.qInst = 468 * Math.pow(n, 0.503);                     // L/h à 60 °C [S1]
+  r.pInst = r.qInst * 1.16 * 50 / 1000;                   // kW, régime 10/60
+  r.ratioP1hJour = 0.6 * Math.pow(ns, -0.23);             // [S1] fig. 19
+  if (n <= 10) r.avert.push("Moins de 11 logements : formules COSTIC hors domaine de validité (n > 10), résultats indicatifs.");
+  if (ns <= 20) r.avert.push("Pointes 2 h et plus valables au-delà de 20 logements standards.");
+
+  // Seul un réseau bouclé est réchauffé par la production : un traçage est électrique et
+  // indépendant, une distribution sans maintien n'a rien à compenser.
+  const pBoucle = (bcl && !bcl.erreur && bcl.maintien === "boucle" && s.bclRech && s.mode !== "accumulation") ? bcl.pertes / 1000 : 0;
+  r.pBoucleRech = pBoucle;
+  r.mode = s.mode;
+
+  if (s.mode === "accumulation") {
+    r.vAcc = 2 * r.besoinJour60;                          // besoins max = 2 x moyens [S1] fig. 70
+    const tr = Math.max(s.tr, 1);
+    r.pAcc = C_EAU * r.vAcc * 50 / tr;                    // reconstitution en tr heures, régime 10/60 [S1]
+    r.trAcc = tr;
+    if (s.tr < 6) r.avert.push("Accumulation : le guide COSTIC prévoit une reconstitution en 6 à 8 h ; ajuster la durée de reconstitution.");
+    r.avert.push("Accumulation : maintien en température du bouclage à assurer par un dispositif séparé (réchauffeur = pertes du bouclage).");
+  } else {
+    const a = (s.mode === "arrets") ? 17 : 14;
+    const b = (s.mode === "arrets") ? -0.385 : -0.365;
+    r.vMin = (s.mode === "arrets") ? Math.pow(n, 0.503) * (144 + 10.8 * pBoucle) : null; // [S1] p. 23
+    r.couples = VOLUMES_STD
+      .filter(v => (r.vMin ? v >= r.vMin * 0.8 : true))
+      .map(v => ({ v, p: ns * a * Math.pow(v, b), horsMin: r.vMin ? v < r.vMin : false }));
+    r.pFormule = { a, b };
+  }
+  return r;
+}
+
+// ---- Tertiaire : méthode des besoins par profil de puisage [S2] ----
+function besoinsJour40(usage, s) {
+  const L = [];
+  let pointeStruct = null;
+  if (usage === "bureaux") {
+    L.push({ lib: "Employés", v40: s.employes * s.ratio, det: s.employes + " x " + s.ratio + " L" });
+  } else if (usage === "hotel") {
+    const chOcc = s.chambres * s.tauxOcc / 100;
+    const nuitees = chOcc * s.clientsCh;
+    L.push({ lib: "Nuitées", v40: nuitees * s.ratioNuitee, det: Math.round(nuitees) + " nuitées x " + s.ratioNuitee + " L" });
+    if (s.lingerie) L.push({ lib: "Lingerie", v40: chOcc * 9, det: Math.round(chOcc) + " ch. occupées x 9 L" });
+    if (s.repasExt > 0) L.push({ lib: "Repas extérieurs", v40: s.repasExt * 15, det: s.repasExt + " repas x 15 L" });
+  } else if (usage === "restaurant") {
+    L.push({ lib: "Repas", v40: s.repasJour * s.ratioRepas, det: s.repasJour + " repas x " + s.ratioRepas + " L" });
+    pointeStruct = { v40: Math.min(s.repasService, s.repasJour) * s.ratioRepas, tp: s.dureePointe,
+      lib: "Service de pointe : " + s.repasService + " repas x " + s.ratioRepas + " L sur " + s.dureePointe + " h" };
+  } else if (usage === "sante") {
+    L.push({ lib: "Lits", v40: s.lits * s.ratioLit, det: s.lits + " lits x " + s.ratioLit + " L" });
+  } else if (usage === "scolaire") {
+    if (s.elevesExt > 0) L.push({ lib: "Externes", v40: s.elevesExt * 3, det: s.elevesExt + " x 3 L" });
+    const rDP = RATIO_SCOLAIRE_DP[s.typeDP] || 9.5;
+    if (s.elevesDP > 0) L.push({ lib: "Demi-pensionnaires", v40: s.elevesDP * rDP, det: s.elevesDP + " x " + rDP + " L" });
+    if (s.internes > 0) L.push({ lib: "Internes", v40: s.internes * 60, det: s.internes + " lits x 35 L à 60 °C (60 L à 40 °C)" });
+  } else if (usage === "sport") {
+    L.push({ lib: "Pratiquants", v40: s.pratJour * s.ratioPrat, det: s.pratJour + " x " + s.ratioPrat + " L" });
+    pointeStruct = { v40: Math.min(s.pratPointe, s.pratJour) * s.ratioPrat, tp: s.dureePointe,
+      lib: "Créneau de pointe : " + s.pratPointe + " pratiquants x " + s.ratioPrat + " L sur " + s.dureePointe + " h" };
+  }
+  const v40 = L.reduce((a, l) => a + l.v40, 0);
+  return { v40, lignes: L, pointeStruct };
+}
+
+function calcTertiaire(usage, s) {
+  const b = besoinsJour40(usage, s);
+  const r = { type: "tertiaire", usage, lignes: b.lignes, avert: [] };
+  if (b.v40 <= 0) { r.vide = true; return r; }
+  const tef = s.tef, tsto = s.tsto, R = s.coefR, tr = Math.max(s.tr, 0.5);
+  const dTsto = tsto - tef;
+  r.besoinJour40 = b.v40;
+  r.besoinJour60 = convVolume(b.v40, 40, 60, tef);
+  r.eJour = C_EAU * b.v40 * (40 - tef); // kWh
+  if (b.pointeStruct) {
+    r.ePointe = C_EAU * b.pointeStruct.v40 * (40 - tef);
+    r.tp = b.pointeStruct.tp;
+    r.pointeLib = b.pointeStruct.lib;
+    r.vPointe40 = b.pointeStruct.v40;
+  } else {
+    const frac = Math.min(s.fracPointe, 100) / 100;
+    r.ePointe = frac * r.eJour;
+    r.tp = s.dureePointe;
+    r.vPointe40 = frac * b.v40;
+    r.pointeLib = s.fracPointe + " % du besoin journalier sur " + s.dureePointe + " h";
+  }
+  r.vPointe60 = convVolume(r.vPointe40, 40, 60, tef);
+  r.mode = MODES_TERT[s.modeT] ? s.modeT : "semiAccu";
+  r.pJourMoy = r.eJour / 24;   // plancher absolu : besoin journalier étalé sur 24 h
+  r.pInstant = r.ePointe / r.tp; // instantané : puissance moyenne sur la pointe
+
+  /* Dimensionnement pour un mode donné, à efficacité de stockage et fenêtre de recharge
+     données. Bilan sur la pointe [S2] : le stockage fournit R x V x c x dT, l'échangeur
+     apporte le reste. La même fonction sert au mode retenu (avec les valeurs saisies) et
+     au comparatif des quatre modes (avec les valeurs par défaut de chacun). */
+  function dimensionner(mode, Rm, trm) {
+    const cap = Rm * C_EAU * dTsto;              // kWh stockés par litre
+    const pReconst = r.ePointe / (r.tp + trm);   // remontée du stock avant la pointe suivante
+    // En accumulation le générateur ne fonctionne que pendant la fenêtre de recharge : il doit
+    // y reconstituer la totalité du besoin journalier. Sinon il tourne au fil de la journée.
+    const plancher = (mode === "accumulation") ? r.eJour / trm : Math.max(pReconst, r.pJourMoy);
+    // Volume à partir duquel la puissance atteint ce plancher : au-delà, agrandir le ballon
+    // n'apporte plus rien. Équivaut au volume équilibré quand la recharge est la contrainte.
+    const vPalier = Math.max(0, (r.ePointe - plancher * r.tp) / cap);
+    const cible = (mode === "instantane") ? 0
+      : (mode === "semiInst") ? 0.25 * r.ePointe / cap      // ballon couvrant 25 % de la pointe
+      : (mode === "accumulation") ? r.eJour / cap           // stock couvrant la journée
+      : vPalier;
+    const pFn = v => Math.max((r.ePointe - v * cap) / r.tp, plancher, 0);
+    const v = (mode === "instantane") ? 0
+      : (VOLUMES_STD.find(x => x >= cible) || VOLUMES_STD[VOLUMES_STD.length - 1]);
+    return { mode, R: Rm, tr: trm, cap, pReconst, plancher, vPalier, cible, pFn,
+             v, p: (mode === "instantane") ? r.pInstant : pFn(v) };
+  }
+
+  // Mode retenu : on respecte l'efficacité et la fenêtre effectivement saisies.
+  const d = dimensionner(r.mode, R, tr);
+  r.R = R; r.dTsto = dTsto; r.tr = tr;
+  r.pReconst = d.pReconst;
+  r.pPlancher = d.plancher;
+  r.vEquilibre = d.vPalier;
+  r.vCible = d.cible;
+  r.vReco = d.v;
+  r.pReco = d.p;
+  r.pFn = d.pFn;
+  r.vAccJour = r.eJour / (R * C_EAU * dTsto);
+  r.couples = VOLUMES_STD.map(v => ({ v, p: d.pFn(v) }));
+
+  /* Comparatif : chaque mode avec l'efficacité de stockage de sa technologie et sa propre
+     fenêtre de recharge. Le mode retenu y figure avec les valeurs réellement saisies. */
+  r.comparatif = Object.keys(MODES_TERT).map(m => {
+    const dm = (m === r.mode) ? d : dimensionner(m, MODES_TERT[m].R,
+      (m === "accumulation") ? (FENETRE_RECHARGE[usage] || 8) : FENETRE_SEMI);
+    return { mode: m, label: MODES_TERT[m].label, v: dm.v, p: dm.p, R: dm.R, tr: dm.tr };
+  });
+  // Sur un usage à pointes rapprochées (deux services, créneaux successifs), la fenêtre de
+  // recharge est si courte que l'accumulation demande plus de volume ET plus de puissance
+  // que la semi-accumulation : elle n'a alors aucun intérêt.
+  const cAccu = r.comparatif.find(c => c.mode === "accumulation");
+  const cSemi = r.comparatif.find(c => c.mode === "semiAccu");
+  r.accuInutile = !!(cAccu && cSemi && cAccu.p >= cSemi.p && cAccu.v > cSemi.v);
+
+  if (r.mode === "instantane") {
+    r.avert.push("Instantané pur : déconseillé par le guide COSTIC (puissance élevée, cycles courts). La puissance indiquée est la moyenne sur la pointe ; le débit de pointe instantané est supérieur (facteur 1,3 sur la pointe 10 min en habitat [S1]), à recaler sur le foisonnement réel des puisages.");
+  }
+  if (r.mode === "accumulation") {
+    r.avert.push("Accumulation : la puissance suppose la recharge complète du stock pendant la fenêtre de " + fmt(tr, 1) + " h. Le maintien en température du bouclage doit être assuré par un dispositif séparé.");
+  }
+  if (usage === "sante" && s.lits > 10) {
+    r.p10minSante = 61 * Math.pow(s.lits, 0.503); // L à 60 °C [S4]
+  }
+  return r;
+}
+
+function calculer(scenario) {
+  const s = valeursScenario(scenario);
+  const bcl = calcBouclage(s);
+  const res = (scenario.usage === "logement") ? calcLogement(s, bcl) : calcTertiaire(scenario.usage, s);
+  res.bcl = bcl;
+  res.saisies = s;
+  return res;
+}
+
+/* ================================================================
+   SECTION 3 - SCENARIOS (localStorage)
+   ================================================================ */
+const CLE_STOCKAGE = "calculette-ecs-bouclage-v1";
+let etat = { scenarios: [], actif: 0 };
+
+function scenarioVierge() {
+  return { nom: "", usage: "logement", saisies: {} };
+}
+function chargerEtat() {
+  try {
+    const brut = localStorage.getItem(CLE_STOCKAGE);
+    if (brut) {
+      const lu = JSON.parse(brut);
+      if (lu && Array.isArray(lu.scenarios) && lu.scenarios.length) {
+        etat = lu;
+        if (!(etat.actif >= 0 && etat.actif < etat.scenarios.length)) etat.actif = 0;
+        return;
+      }
+    }
+  } catch (e) { /* stockage indisponible : démarrage vierge */ }
+  etat = { scenarios: [scenarioVierge()], actif: 0 };
+}
+function sauverEtat() {
+  try { localStorage.setItem(CLE_STOCKAGE, JSON.stringify(etat)); } catch (e) { /* silencieux */ }
+}
+
+/* ---- Projet : enregistrement et ouverture en JSON ----
+   Le localStorage ne survit ni au changement de poste, ni au nettoyage du navigateur, ni au
+   passage du dossier à un collègue. Un fichier, lui, se range avec les autres pièces de
+   l'affaire. Le format porte son nom et son numéro : sans cela, ouvrir un JSON quelconque
+   écraserait les scénarios en cours par des données inexploitables. */
+const FORMAT_PROJET = "calculette-ecs-bouclage";
+const VERSION_PROJET = 1;
+
+/* Ne recopie que ce qui est attendu. Un fichier a pu être retouché à la main, produit par une
+   autre version, ou n'avoir rien à voir : tout champ inconnu est écarté, et un usage inconnu
+   invalide le scénario plutôt que de laisser l'interface tomber au premier rendu. */
+function normaliserScenario(sc) {
+  if (!sc || typeof sc !== "object" || Array.isArray(sc)) return null;
+  if (!USAGES[sc.usage]) return null;
+  const saisies = {};
+  const src = (sc.saisies && typeof sc.saisies === "object") ? sc.saisies : {};
+  for (const cle of Object.keys(src)) {
+    // Ces clés-là ne sont pas des saisies : les affecter reviendrait à toucher au prototype.
+    if (cle === "__proto__" || cle === "constructor" || cle === "prototype") continue;
+    const t = typeof src[cle];
+    if (t === "string" || t === "number" || t === "boolean") saisies[cle] = src[cle];
+  }
+  return { nom: typeof sc.nom === "string" ? sc.nom.slice(0, 120) : "", usage: sc.usage, saisies };
+}
+
+// null si le fichier est exploitable, sinon le motif du refus, formulé pour l'utilisateur.
+function refusProjet(lu) {
+  if (!lu || typeof lu !== "object" || Array.isArray(lu)) return "Le fichier ne contient pas un projet.";
+  if (lu.format !== FORMAT_PROJET) return "Ce fichier n'a pas été enregistré par la calculette ECS et bouclage.";
+  if (!(typeof lu.version === "number" && lu.version <= VERSION_PROJET))
+    return "Fichier enregistré par une version plus récente de l'outil. Mettez la calculette à jour avant de l'ouvrir.";
+  if (!Array.isArray(lu.scenarios) || !lu.scenarios.length) return "Le fichier ne contient aucun scénario.";
+  return null;
+}
+
+function nomFichierProjet() {
+  // Accents et espaces retirés : un nom de fichier doit survivre au transport et au partage.
+  const propre = (scenarioActif().nom || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 60);
+  const d = new Date(), p2 = n => String(n).padStart(2, "0");
+  return "calculette-ecs_" + (propre || "projet") + "_"
+    + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".json";
+}
+
+function enregistrerProjet() {
+  const contenu = JSON.stringify({
+    format: FORMAT_PROJET, version: VERSION_PROJET, outil: CHANGELOG[0].v,
+    enregistre: new Date().toISOString(),
+    scenarios: etat.scenarios, actif: etat.actif
+  }, null, 2);
+  const url = URL.createObjectURL(new Blob([contenu], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nomFichierProjet();
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Révocation différée : révoquée dans la foulée, l'URL peut l'être avant que le
+  // téléchargement n'ait démarré.
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  flashBouton("btnEnregistrer", "valider", "Projet enregistré", "enregistrer", "Enregistrer");
+}
+
+function ouvrirProjet(fichier) {
+  const lecteur = new FileReader();
+  lecteur.onerror = () => alert("Lecture du fichier impossible.");
+  lecteur.onload = () => {
+    let lu;
+    try { lu = JSON.parse(lecteur.result); }
+    catch (e) { alert("Fichier illisible : ce n'est pas du JSON valide."); return; }
+    const refus = refusProjet(lu);
+    if (refus) { alert(refus); return; }
+    const scenarios = lu.scenarios.map(normaliserScenario).filter(Boolean);
+    if (!scenarios.length) {
+      alert("Aucun scénario exploitable : les types de bâtiment que contient ce fichier sont inconnus de cette version.");
+      return;
+    }
+    const perdus = lu.scenarios.length - scenarios.length;
+    /* Ouvrir remplace, c'est ce qu'on attend d'un fichier de projet. Mais le travail en cours
+       ne disparaît pas sans un mot : la confirmation dit ce qui sera perdu et combien. */
+    const n = scenarios.length, m = etat.scenarios.length;
+    if (!confirm("Ouvrir « " + fichier.name + " » ?\n\n"
+        + n + (n > 1 ? " scénarios remplaceront " : " scénario remplacera ")
+        + (m > 1 ? "les " + m + " scénarios en cours." : "le scénario en cours.")
+        + (perdus ? "\n\n" + perdus + " scénario(s) du fichier ont un type de bâtiment inconnu : ils seront ignorés." : "")
+        + "\n\nEnregistrez le travail en cours si vous voulez le conserver.")) return;
+    const actif = Number.isInteger(lu.actif) && lu.actif >= 0 && lu.actif < n ? lu.actif : 0;
+    etat = { scenarios: scenarios, actif: actif };
+    sauverEtat();
+    rendreTout();
+    flashBouton("btnOuvrir", "valider", "Projet ouvert", "ouvrir", "Ouvrir");
+  };
+  lecteur.readAsText(fichier);
+}
+function scenarioActif() { return etat.scenarios[etat.actif]; }
+
+function champsActifs(scenario) {
+  const u = USAGES[scenario.usage];
+  const liste = [];
+  for (const ch of u.champs) liste.push({ ch, cle: scenario.usage + "." + ch.id });
+  if (scenario.usage !== "logement") liste.push({ ch: CHAMP_MODE_TERT, cle: CHAMP_MODE_TERT.id });
+  for (const ch of HYPOTHESES) liste.push({ ch, cle: ch.id });
+  for (const ch of CHAMPS_BOUCLAGE) liste.push({ ch, cle: ch.id });
+  for (const ch of CHAMPS_VERIF) liste.push({ ch, cle: ch.id });
+  return liste;
+}
+function defautChamp(scenario, ch) {
+  if (typeof ch.def === "function") return ch.def(scenario); // défaut déduit d'un autre champ
+  if (ch.def === null) { // ratio lié à un sous-type
+    const lien = RATIOS_LIES[scenario.usage];
+    if (lien && lien.champ === ch.id) {
+      const cleSelon = scenario.usage + "." + lien.selon;
+      const selon = scenario.saisies[cleSelon];
+      const defSelon = USAGES[scenario.usage].champs.find(c => c.id === lien.selon).def;
+      return lien.valeurs[selon !== undefined ? selon : defSelon];
+    }
+    return 0;
+  }
+  return ch.def;
+}
+function valeursScenario(scenario) {
+  const s = {};
+  for (const { ch, cle } of champsActifs(scenario)) {
+    let v = scenario.saisies[cle];
+    if (v === undefined || v === null || v === "") v = defautChamp(scenario, ch);
+    if (ch.type === "number") v = Number(v);
+    if (ch.type === "typo") {
+      const base = defautChamp(scenario, ch);
+      const t = {};
+      for (const k of Object.keys(base)) {
+        const sv = scenario.saisies[cle + "." + k];
+        t[k] = (sv === undefined || sv === "") ? base[k] : Number(sv);
+      }
+      v = t;
+    }
+    s[ch.id] = v;
+  }
+  return s;
+}
+
+/* ================================================================
+   SECTION 3 bis - SCHEMAS DE PRINCIPE
+   Vues de coupe d'un bâtiment R+2, destinées à rendre visible ce que change
+   l'architecture retenue. Ce sont des schémas de principe, pas des plans : ils
+   illustrent les descriptions de [B1] fig. 15, sans respecter d'échelle.
+   ================================================================ */
+/* dx : le bâtiment et les réseaux sont décalés vers la droite d'autant, pour dégager la
+   largeur du local technique. Les fonctions d'architecture continuent de raisonner dans leur
+   repère d'origine, à partir de x0 ; c'est le groupe qui les porte qui est translaté, ce qui
+   évite de rejouer une à une leurs coordonnées. Le bloc de production, lui, n'est pas
+   translaté : il vise x0 + dx. */
+const SCH = { w: 398, h: 236, x0: 74, dx: 58, bas: 150, collA: 162, collR: 178, solY: 156 };
+
+function schCadre() {
+  const g = 76 + SCH.dx, d = 318 + SCH.dx;
+  return '<rect class="sch-bat" x="' + g + '" y="18" width="242" height="138" rx="3"/>'
+    + '<line class="sch-bat" x1="' + g + '" y1="64" x2="' + d + '" y2="64"/>'
+    + '<line class="sch-bat" x1="' + g + '" y1="110" x2="' + d + '" y2="110"/>'
+    + '<line class="sch-sol" x1="6" y1="' + SCH.solY + '" x2="' + (SCH.w - 6) + '" y2="' + SCH.solY + '"/>';
+}
+
+/* Circulateur : cercle avec triangle orienté dans le sens de circulation, symbole usuel.
+   L'ancien petit cercle vide passait inaperçu. */
+function schCirculateur(cx, cy, r) {
+  const t = r * 0.5;
+  return '<circle class="sch-pompe" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>'
+    + '<path class="sch-pompe-fl" d="M' + (cx + t) + ' ' + (cy - t) + ' L' + (cx - t * 1.3) + ' ' + cy
+      + ' L' + (cx + t) + ' ' + (cy + t) + ' Z"/>';
+}
+
+/* Puisage : une antenne piquée sur la canalisation, terminée par une icône de robinet.
+   L'icône vient de SVG Repo (faucet-droplet), fournie par l'utilisateur, inlinée ici : le
+   fichier reste autonome et ne charge rien de l'extérieur. Elle est en aplat, donc elle
+   prend la couleur du thème par fill. Son emprise utile est d'environ 48..450 en x et
+   0..512 en y dans un viewBox de 512, d'où le léger décalage appliqué pour que le bec
+   tombe à l'extrémité de l'antenne. */
+const SYMBOLE_ROBINET = '<symbol id="ico-robinet" viewBox="44 0 410 352"><path d="M292.48,153.6h-51.2v-64h30.49c9.003,7.868,20.634,12.8,33.51,12.8c28.228,0,51.2-22.972,51.2-51.2S333.508,0,305.28,0 c-12.868,0-24.499,4.932-33.51,12.8h-86.588C176.179,4.932,164.548,0,151.68,0c-28.228,0-51.2,22.972-51.2,51.2 s22.972,51.2,51.2,51.2c12.868,0,24.499-4.932,33.51-12.8h30.49v64h-128v-12.8c0-7.074-5.726-12.8-12.8-12.8 s-12.8,5.726-12.8,12.8v128c0,7.074,5.726,12.8,12.8,12.8s12.8-5.726,12.8-12.8V256h204.8c28.228,0,51.2,22.972,51.2,51.2V320 c0,14.14,11.46,25.6,25.6,25.6h51.2c14.14,0,25.6-11.46,25.6-25.6v-12.8C446.08,222.507,377.173,153.6,292.48,153.6z M305.28,25.6 c14.14,0,25.6,11.46,25.6,25.6c0,14.14-11.46,25.6-25.6,25.6s-25.6-11.46-25.6-25.6C279.68,37.06,291.14,25.6,305.28,25.6z M151.68,76.8c-14.14,0-25.6-11.46-25.6-25.6c0-14.14,11.46-25.6,25.6-25.6c14.14,0,25.6,11.46,25.6,25.6 C177.28,65.34,165.82,76.8,151.68,76.8z M202.88,64V38.4h51.2V64H202.88z M420.48,320h-51.2v-12.8c0-42.351-34.458-76.8-76.8-76.8 H87.68v-51.2h204.8c70.579,0,128,57.421,128,128V320z"/></symbol>';
+function schRobinet(x, y, dx, dy, taille) {
+  const t = taille || 15, h = t * 0.86, xe = x + dx, ye = y + dy;
+  // L'icône a son entrée d'eau à gauche et son bec à droite. Sur un piquage vers la gauche
+  // il faut donc la retourner, sans quoi le bec pointe vers la canalisation et le robinet
+  // semble l'alimenter au lieu d'en être alimenté.
+  const sens = (dx < 0) ? -1 : 1;
+  return '<path class="sch-antenne" d="M' + x + ' ' + y + ' L' + xe + ' ' + ye + '"/>'
+    + '<g transform="translate(' + xe + ' ' + (ye - h / 2) + ') scale(' + sens + ' 1)">'
+    + '<use class="sch-robinet" href="#ico-robinet" x="0" y="0" width="' + t + '" height="' + h + '"/>'
+    + '</g>';
+}
+// Robinets piqués sur une colonne (antenne horizontale) ou sur un tronçon horizontal (antenne verticale).
+function schRobinetsCol(xs, ys, dir) {
+  let o = "";
+  for (const x of xs) for (const y of ys) o += schRobinet(x, y, dir * 9, 0);
+  return o;
+}
+/* Sur un tronçon horizontal, l'antenne doit descendre sous le retour, sinon le robinet se
+   superpose au tracé du retour et devient illisible. D'où une antenne longue par défaut, et
+   un réglage pour le traçage, qui n'a pas de retour à franchir. */
+function schRobinetsHoriz(xs, ys, dy) {
+  const d = dy || 20;
+  let o = "";
+  for (const x of xs) for (const y of ys) o += schRobinet(x, y, 0, d);
+  return o;
+}
+
+/* Échangeur à plaques, dessiné ici plutôt que repris d'une icône : corps arrondi, chevrons
+   de corrugation et quatre piquages, deux par circuit. Les chevrons sont volontairement peu
+   nombreux (trois) et légèrement plus pâles que le corps : à la taille du schéma, en mettre
+   davantage donnerait un aplat gris illisible. */
+/* Échangeur à plaques, vue de face de la plaque de serrage : format portrait, quatre
+   piquages aux angles, corrugation en chevrons entre les deux rangées de piquages.
+   Les quatre piquages sont bien aux angles, donc géométriquement symétriques : ce qui est
+   diagonal sur un échangeur, c'est la circulation, primaire entrant en haut d'un côté et
+   ressortant en bas pendant que le secondaire fait l'inverse. C'est ce que traduit le
+   raccordement, pas la position des piquages. */
+function schEchPorts(x, y, w, h) {
+  return { xg: x + 7, xd: x + w - 7, pHaut: y + 8, pBas: y + h - 8 };
+}
+function schEchangeur(x, y, w, h) {
+  const cx = x + w / 2, P = schEchPorts(x, y, w, h);
+  let o = '<rect class="sch-prod" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4"/>';
+  // Corrugation, cantonnée entre les deux rangées de piquages pour ne rien recouvrir.
+  const haut = P.pHaut + 9, bas = P.pBas - 5, n = 5, pas = (bas - haut) / (n - 1);
+  for (let i = 0; i < n; i++) {
+    const yc = haut + i * pas;
+    o += '<path class="sch-ech-chev" d="M' + (x + 5) + ' ' + yc + ' L' + cx + ' ' + (yc - 3.2) + ' L' + (x + w - 5) + ' ' + yc + '"/>';
+  }
+  // Les quatre piquages, aux angles : primaire à gauche, secondaire à droite.
+  o += '<path class="sch-ech" d="M' + x + ' ' + P.pHaut + ' h-5 M' + x + ' ' + P.pBas + ' h-5'
+    + ' M' + (x + w) + ' ' + P.pHaut + ' h5 M' + (x + w) + ' ' + P.pBas + ' h5"/>';
+  for (const px of [P.xg, P.xd]) for (const py of [P.pHaut, P.pBas]) {
+    o += '<circle class="sch-port" cx="' + px + '" cy="' + py + '" r="3.2"/>';
+  }
+  return o;
+}
+
+/* Serpentin d'un ballon à échangeur incorporé : un tracé en créneaux, plus lisible qu'une
+   spirale à cette taille, avec ses deux piquages primaires sortant à gauche. */
+function schSerpentin(x, y, w, h, tours, xSortie) {
+  const pas = h / tours, xs = (xSortie === undefined) ? x - 14 : xSortie;
+  let d = "M" + xs + " " + y + " H" + x;
+  for (let i = 0; i < tours; i++) {
+    d += " h" + w + " v" + (pas / 2) + " h" + (-w) + " v" + (pas / 2);
+  }
+  d += " H" + xs;
+  return '<path class="sch-serpentin" d="' + d + '"/>';
+}
+
+/* Production : le symbole suit le mode retenu dans "Hypothèses générales". Ballon d'autant
+   plus haut que le mode accumule, échangeur seul en instantané, ballon seul en accumulation. */
+/* Technologie associée à chaque mode, et hauteur du ballon proportionnée au volume stocké.
+
+   La façon dont la chaleur passe au sanitaire dépend du mode, et c'est ce que distingue le
+   champ "charge". Deux familles, conformes aux schémas de principe usuels :
+
+   - charge "directe" et "ouverte", soit tous les modes bâtis autour d'un échangeur à
+     plaques externe : l'eau sanitaire circule dans le secondaire de l'échangeur. En
+     instantané elle part directement aux puisages ; sinon une pompe de charge la fait tourner
+     entre le pied du ballon et l'échangeur, et elle revient chaude en tête. Le ballon n'a pas
+     de serpentin : c'est un ballon de stockage, pas un préparateur.
+
+   - charge "fermée", accumulation seule : le ballon est un préparateur à serpentin. Le
+     primaire circule dans le serpentin, en boucle fermée non potable, et ne rencontre nulle
+     part l'eau sanitaire. Pas d'échangeur à plaques.
+
+   La semi-accumulation existe dans les deux montages, préparateurs à serpentin en série ou
+   échangeur externe chargeant un ballon stratifié. C'est le second qui est dessiné : il
+   correspond à l'intitulé du mode dans l'outil et à son efficacité de stockage par défaut.
+
+   Dans les deux cas l'eau froide arrive en pied de ballon, ou au secondaire de l'échangeur
+   quand il n'y a pas de ballon. */
+const PROD_SCHEMA = {
+  instantane:   { ballon: 0,  charge: "directe",
+                  libelle: "instantané", techno: "échangeur à plaques, eau froide au secondaire" },
+  semiInst:     { ballon: 58, charge: "ouverte", derivation: true,
+                  libelle: "semi-instantané", techno: "échangeur externe, ballon tampon sur le départ" },
+  semiAccu:     { ballon: 74, charge: "ouverte",
+                  libelle: "semi-accumulation", techno: "échangeur externe, charge par le haut du ballon" },
+  accumulation: { ballon: 92, charge: "fermee",
+                  libelle: "accumulation", techno: "ballon de stockage à serpentin" },
+  permanente:   { ballon: 74, charge: "ouverte",
+                  libelle: "échangeur + ballon", techno: "échangeur externe, charge permanente" },
+  arrets:       { ballon: 74, charge: "ouverte",
+                  libelle: "échangeur + ballon", techno: "échangeur externe, charge intermittente" }
+};
+function modeProduction(sc) {
+  if (sc.usage === "logement") {
+    const v = sc.saisies ? sc.saisies["logement.mode"] : null;
+    return PROD_SCHEMA[v] ? v : "permanente";
+  }
+  const v = sc.saisies ? sc.saisies["modeT"] : null;
+  return PROD_SCHEMA[v] ? v : "semiAccu";
+}
+
+function schProduction(modeProd, avecPompe, avecRetour) {
+  const cfg = PROD_SCHEMA[modeProd] || PROD_SCHEMA.semiAccu;
+  const xr = SCH.x0 + SCH.dx;                    // départ des réseaux, après translation
+  const basB = 178, xb = 76, wb = 38;
+  const xe = 8, ye = 116, we = 32, he = 54;      // échangeur à plaques, format portrait
+  const P = schEchPorts(xe, ye, we, he);
+  const xp = xe + we + 5;                        // abscisse des piquages secondaires
+  /* Le serpentin occupe toujours la même place, en partie basse du ballon : c'est là qu'il
+     réchauffe l'eau la plus froide sans brasser la stratification. */
+  const serpHaut = basB - 28, serpBas = basB - 4, xSerp = 60;
+  // L'eau froide court sous le bloc, seule hauteur libre entre le pied des appareils et les
+  // étiquettes.
+  const yFroid = 190;
+  const hautB = basB - cfg.ballon;
+  let o = "";
+
+  if (cfg.ballon > 0) {
+    o += '<rect class="sch-prod" x="' + xb + '" y="' + hautB + '" width="' + wb + '" height="' + cfg.ballon + '" rx="9"/>';
+    // Trait de stratification : l'eau chaude occupe le haut du ballon.
+    o += '<line class="sch-prod" x1="' + xb + '" y1="' + (hautB + 10) + '" x2="' + (xb + wb) + '" y2="' + (hautB + 10) + '"/>';
+    // Eau froide sanitaire en pied de ballon : c'est elle qui remplit le volume potable.
+    o += '<path class="sch-froid" d="M0 ' + yFroid + ' H' + (xb + 8) + ' V' + basB + '"/>';
+    /* ECS puisée en haut du ballon, sauf en dérivation où le départ est commun et se dessine
+       plus bas, avec la boucle de charge. Retour de bouclage repris en pied. */
+    if (!cfg.derivation) o += '<path class="sch-aller" d="M' + (xb + wb) + ' ' + (hautB + 5) + ' H' + xr + ' V' + SCH.collA + '"/>';
+    if (avecRetour) o += '<path class="sch-retour" d="M' + xr + ' ' + SCH.collR + ' H' + (xb + wb) + ' V' + (basB - 7) + '"/>';
+  }
+
+  if (cfg.charge === "fermee") {
+    /* Préparateur à serpentin : le primaire y circule en boucle fermée et n'entre jamais en
+       contact avec l'eau sanitaire. Ses deux amorces partent du bord du cadre, comme l'eau
+       froide : arrêtées en pleine page elles ressemblaient à des canalisations sectionnées. */
+    o += schSerpentin(xb + 7, serpHaut, wb - 14, serpBas - serpHaut, 3, xSerp);
+    o += '<path class="sch-charge" d="M0 ' + serpHaut + ' H' + xSerp + ' M0 ' + serpBas + ' H' + xSerp + '"/>';
+  } else {
+    o += schEchangeur(xe, ye, we, he);
+    if (cfg.charge === "ouverte") {
+      /* Boucle de charge sanitaire : la pompe reprend l'eau au pied du ballon, la pousse dans
+         le secondaire de l'échangeur et la renvoie chaude en tête. C'est bien de l'eau
+         potable qui traverse l'échangeur, séparée du primaire par les plaques. */
+      o += '<path class="sch-charge-san" d="M' + xb + ' ' + serpBas + ' H' + xp + ' V' + P.pBas + '"/>';
+      if (cfg.derivation) {
+        /* Semi-instantané : la sortie du secondaire ne pénètre pas dans le ballon, elle
+           rejoint directement la sortie d'eau chaude, sur laquelle le ballon est raccordé.
+           L'échangeur produit en direct et le ballon ne sert que de tampon. C'est là toute la
+           différence avec la semi-accumulation, où tout transite par le ballon. */
+        const yDep = hautB - 12;
+        o += '<path class="sch-aller" d="M' + xp + ' ' + P.pHaut + ' V' + yDep + ' H' + xr + ' V' + SCH.collA + '"/>';
+        o += '<path class="sch-aller" d="M' + (xb + wb / 2) + ' ' + hautB + ' V' + yDep + '"/>';
+      } else {
+        // Semi-accumulation : la charge entre par le haut du ballon, le départ en ressort.
+        o += '<path class="sch-charge-san" d="M' + xp + ' ' + P.pHaut + ' V' + (hautB - 9) + ' H' + (xb + 8) + ' V' + hautB + '"/>';
+      }
+      o += schCirculateur((xb + xp) / 2, serpBas, 6);
+    } else {
+      /* Instantané : sans stockage, l'échange se fait directement vers l'eau sanitaire. L'eau
+         froide entre au piquage bas du secondaire, l'ECS sort au piquage haut, et le primaire
+         reste cantonné aux deux piquages de gauche. */
+      o += '<path class="sch-aller" d="M' + xp + ' ' + P.pHaut + ' H' + xr + ' V' + SCH.collA + '"/>';
+      o += '<path class="sch-froid" d="M0 ' + yFroid + ' H' + xp + ' V' + P.pBas + '"/>';
+      // Le retour de bouclage se mélange à l'eau froide en amont de l'échangeur.
+      if (avecRetour) o += '<path class="sch-retour" d="M' + xr + ' ' + SCH.collR + ' H' + (xp + 26) + ' V' + yFroid + ' H' + xp + '"/>';
+    }
+  }
+
+  if (avecPompe) o += schCirculateur(xr + 18, SCH.collR, 6.5);
+  // Deux lignes : le mode, puis la technologie qu'il suppose.
+  return o + schEtiquette(4, 202, cfg.libelle, "start")
+    + schEtiquette(4, 215, cfg.techno, "start");
+}
+
+function schEtiquette(x, y, t, ancre) {
+  return '<text class="sch-txt-p" x="' + x + '" y="' + y + '" text-anchor="' + (ancre || "middle") + '">' + t + "</text>";
+}
+
+/* Chaque architecture décrit le trajet réel de l'eau : l'aller part de la production,
+   dessert les puisages, et le retour ramène l'eau vers elle. */
+const SCHEMAS_ARCHI = {
+  colonnes: () => {
+    const cols = [130, 205, 280];
+    let o = '<path class="sch-aller" d="M' + SCH.x0 + ' ' + SCH.collA + ' H 294';
+    for (const x of cols) o += ' M' + x + ' ' + SCH.collA + ' V 32';
+    o += '"/>';
+    o += '<path class="sch-retour" d="M' + SCH.x0 + ' ' + SCH.collR + ' H 308';
+    for (const x of cols) o += ' M' + x + ' 32 H ' + (x + 14) + ' V ' + SCH.collR;
+    o += '"/>';
+    return o + schRobinetsCol(cols, [44, 90, 136], -1) + schEtiquette(170, 228, "1 boucle par colonne");
+  },
+  horizontale: () => {
+    // Tronçons placés haut dans chaque niveau : il faut la place, sous eux, pour le retour
+    // puis pour les antennes de puisage.
+    const niv = [32, 78, 124];
+    let o = '<path class="sch-aller" d="M' + SCH.x0 + ' ' + SCH.collA + ' H 104 V 32';
+    for (const y of niv) o += ' M104 ' + y + ' H 302';
+    o += '"/>';
+    let r = '<path class="sch-retour" d="M' + SCH.x0 + ' ' + SCH.collR + ' H 118 V 42';
+    for (const y of niv) r += ' M302 ' + y + ' V ' + (y + 10) + ' H 118';
+    r += '"/>';
+    return o + r + schRobinetsHoriz([160, 215, 270], niv) + schEtiquette(170, 228, "1 boucle par niveau, en faux-plafond");
+  },
+  parapluieAller: () => {
+    const cols = [170, 240, 305];
+    let o = '<path class="sch-aller" d="M' + SCH.x0 + ' ' + SCH.collA + ' H 104 V 28 H 305';
+    for (const x of cols) o += ' M' + x + ' 28 V ' + SCH.bas;
+    o += '"/>';
+    let r = '<path class="sch-retour" d="M' + SCH.x0 + ' ' + SCH.collR + ' H 312';
+    for (const x of cols) r += ' M' + x + ' ' + SCH.bas + ' V ' + SCH.collR;
+    r += '"/>';
+    return o + r + schRobinetsCol(cols, [44, 90, 136], -1)
+      + schEtiquette(104, 23, "collecteur aller commun", "start")
+      + schEtiquette(170, 228, "les colonnes descendent : retours très courts");
+  },
+  parapluieRetour: () => {
+    const cols = [170, 240, 305];
+    let o = '<path class="sch-aller" d="M' + SCH.x0 + ' ' + SCH.collA + ' H 312';
+    for (const x of cols) o += ' M' + x + ' ' + SCH.collA + ' V 28';
+    o += '"/>';
+    let r = '<path class="sch-retour" d="M170 28 H 305 M104 28 H 170 M104 28 V ' + SCH.collR + ' H ' + SCH.x0 + '"/>';
+    return o + r + schRobinetsCol(cols, [44, 90, 136], -1)
+      + schEtiquette(104, 23, "collecteur retour commun", "start")
+      + schEtiquette(170, 228, "un seul retour vertical pour toutes les colonnes");
+  },
+  parapluieColonne: () => {
+    const cols = [235, 305];
+    let o = '<path class="sch-aller" d="M' + SCH.x0 + ' ' + SCH.collA + ' H 140 V 28 H 305';
+    for (const x of cols) o += ' M' + x + ' 28 V ' + SCH.bas;
+    o += '"/>';
+    let r = '<path class="sch-retour" d="M' + SCH.x0 + ' ' + SCH.collR + ' H 312';
+    for (const x of cols) r += ' M' + x + ' ' + SCH.bas + ' V ' + SCH.collR;
+    r += ' M140 ' + SCH.bas + ' V ' + SCH.collR + '"/>';
+    return o + r + schRobinetsCol([140].concat(cols), [44, 90, 136], -1)
+      + schEtiquette(140, 23, "1re colonne commune", "start")
+      + schEtiquette(170, 228, "la 1re colonne dessert aussi : coupure générale si on l'isole");
+  },
+  uInverse: () => {
+    let o = '<path class="sch-aller" d="M' + SCH.x0 + ' ' + SCH.collA + ' H 262'
+      + ' M130 ' + SCH.collA + ' V 30 H 192 V ' + SCH.bas
+      + ' M262 ' + SCH.collA + ' V 30 H 310 V ' + SCH.bas + '"/>';
+    let r = '<path class="sch-retour" d="M' + SCH.x0 + ' ' + SCH.collR + ' H 316'
+      + ' M192 ' + SCH.bas + ' V ' + SCH.collR
+      + ' M310 ' + SCH.bas + ' V ' + SCH.collR + '"/>';
+    return o + r + schRobinetsCol([130, 262], [44, 90, 136], -1) + schRobinetsCol([192, 310], [44, 90, 136], 1)
+      + schEtiquette(161, 25, "U inversé")
+      + schEtiquette(170, 228, "2 colonnes par boucle : moitié moins de boucles");
+  },
+  horizCourt: () => {
+    const niv = [32, 78, 124];
+    let o = '<path class="sch-aller" d="M' + SCH.x0 + ' ' + SCH.collA + ' H 104 V 32';
+    for (const y of niv) o += ' M104 ' + y + ' H 302';
+    o += '"/>';
+    // Le retour ne retrace pas l'aller : il rejoint la colonne de retour en direct.
+    let r = '<path class="sch-retour" d="M' + SCH.x0 + ' ' + SCH.collR + ' H 118 V 42';
+    for (const y of niv) r += ' M302 ' + y + ' L 118 ' + (y + 14);
+    r += '"/>';
+    return o + r + schRobinetsHoriz([160, 215, 270], niv)
+      + schEtiquette(170, 228, "retours en direct, sans retracer l'aller");
+  }
+};
+
+const SCHEMAS_MAINTIEN = {
+  tracage: () => {
+    const niv = [38, 84, 130];
+    let o = '<path class="sch-aller" d="M' + SCH.x0 + ' ' + SCH.collA + ' H 104 V 38';
+    for (const y of niv) o += ' M104 ' + y + ' H 302';
+    o += '"/>';
+    // Le cordon suit exactement le tracé de l'aller : pas de seconde canalisation.
+    let c = '<path class="sch-cordon" d="M' + SCH.x0 + ' ' + (SCH.collA - 4) + ' H 100 V 34';
+    for (const y of niv) c += ' M100 ' + (y - 4) + ' H 302';
+    c += '"/>';
+    return o + c + schRobinetsHoriz([160, 215, 270], niv, 12)
+      + '<rect class="sch-prod" x="6" y="112" width="30" height="16" rx="3"/>'
+      + schEtiquette(21, 124, "230 V")
+      + schEtiquette(170, 228, "aucune canalisation de retour, aucun circulateur");
+  },
+  sans: () => {
+    /* Un puisage unique donnait l'impression d'une installation amputée. La distribution en
+       dessert évidemment plusieurs ; ce qu'elle ne peut pas faire, c'est s'éloigner, puisque
+       au-delà de 3 litres et 8 m l'eau met trop longtemps à venir chaude. D'où un seul
+       niveau desservi, celui de la production : les étages restent vides à dessein, c'est
+       exactement ce que ce mode interdit d'atteindre. Les puisages reprennent les abscisses
+       des autres schémas, pour que la comparaison d'un mode à l'autre reste immédiate. */
+    const y = 130;
+    const o = '<path class="sch-aller" d="M' + SCH.x0 + ' ' + SCH.collA + ' H 140 V ' + y + ' H 292"/>';
+    return o + schRobinetsHoriz([160, 215, 270], [y], 14)
+      + schEtiquette(170, 228, "production au plus près : 3 litres et 8 m d'antenne au maximum");
+  }
+};
+
+// Vignettes de légende : mêmes symboles que le dessin, pour lever la confusion entre
+// circulateur et puisage, qui se ressemblaient en simples traits.
+function schVignette(type) {
+  const d = '<svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true">';
+  if (type === "aller") return d + '<line class="sch-aller" x1="3" y1="8" x2="27" y2="8"/></svg>';
+  if (type === "retour") return d + '<line class="sch-retour" x1="3" y1="8" x2="27" y2="8"/></svg>';
+  if (type === "cordon") return d + '<line class="sch-aller" x1="3" y1="11" x2="27" y2="11"/><line class="sch-cordon" x1="3" y1="6" x2="27" y2="6"/></svg>';
+  if (type === "pompe") return d + '<line class="sch-retour" x1="3" y1="8" x2="27" y2="8"/>' + schCirculateur(15, 8, 6) + "</svg>";
+  if (type === "froid") return d + '<line class="sch-froid" x1="3" y1="8" x2="27" y2="8"/></svg>';
+  if (type === "primaire") return d + '<line class="sch-charge" x1="3" y1="8" x2="27" y2="8"/></svg>';
+  if (type === "chargeSan") return d + '<line class="sch-charge-san" x1="3" y1="8" x2="27" y2="8"/>' + schCirculateur(15, 8, 5) + "</svg>";
+  if (type === "robinet") return d + schRobinet(2, 8, 8, 0, 16) + "</svg>";
+  return d + "</svg>";
+}
+
+function rendreSchema() {
+  const zone = $("zoneSchema");
+  if (!zone) return;
+  const sc = scenarioActif();
+  const maintien = modeMaintien(sc);
+  const boucle = maintien === "boucle";
+  const cle = boucle ? modeArchi(sc) : maintien;
+  const dessin = boucle ? SCHEMAS_ARCHI[cle] : SCHEMAS_MAINTIEN[cle];
+  if (!dessin) { zone.innerHTML = ""; return; }
+
+  const prod = modeProduction(sc);
+  const titre = (boucle ? ARCHI_BOUCLAGE[cle].label : MAINTIEN[cle].label)
+    + " - production " + PROD_SCHEMA[prod].libelle;
+  /* La légende ne nomme que ce que le mode dessine réellement : le primaire en boucle fermée
+     n'existe qu'avec un serpentin, la pompe de charge qu'avec une boucle ouverte. */
+  const ch = PROD_SCHEMA[prod].charge;
+  const fluides = [["froid", "eau froide"]].concat(
+    ch === "fermee" ? [["primaire", "primaire (boucle fermée)"]]
+    : ch === "ouverte" ? [["chargeSan", "secondaire (boucle de charge)"]] : []);
+  const legende = (boucle
+    ? [["aller", "aller"], ["retour", "retour"], ["pompe", "circulateur"], ["robinet", "puisage"]]
+    : (maintien === "tracage" ? [["aller", "distribution"], ["cordon", "cordon chauffant"], ["robinet", "puisage"]]
+                              : [["aller", "distribution"], ["robinet", "puisage"]])).concat(fluides);
+
+  zone.innerHTML = '<svg class="sch-defs" aria-hidden="true"><defs>' + SYMBOLE_ROBINET + '</defs></svg>'
+    + '<div class="sch-titre">' + ech(titre) + "</div>"
+    + '<svg viewBox="0 0 ' + SCH.w + " " + SCH.h + '" role="img" aria-label="Schéma de principe : ' + ech(titre) + '">'
+    + schCadre()
+    + schProduction(prod, boucle, boucle)
+    + '<g transform="translate(' + SCH.dx + ' 0)">' + dessin() + "</g>"
+    + "</svg>"
+    + '<div class="sch-legende">'
+    + legende.map(l => "<span>" + schVignette(l[0]) + ech(l[1]) + "</span>").join("")
+    + "</div>"
+    + '<div class="sch-note">Schéma de principe sur un bâtiment R+2, sans échelle : il illustre '
+    + (boucle ? "le tracé décrit par [B1] fig. 15" : "le principe du mode retenu")
+    + ", ainsi que le mode de production retenu, et non votre installation.</div>";
+}
+
+/* ================================================================
+   SECTION 4 - INTERFACE
+   ================================================================ */
+const $ = id => document.getElementById(id);
+function fmt(x, dec) {
+  if (!isFinite(x)) return "-";
+  return x.toLocaleString("fr-FR", { maximumFractionDigits: dec === undefined ? 0 : dec });
+}
+// Les débits sont calculés en L/h (unité des tables COSTIC) mais affichés en m3/h.
+function m3(qLh) { return fmt(qLh / 1000, 3); }
+// Efficacité de stockage : toujours deux décimales, pour que 0,90 et 0,75 s'alignent.
+function fmtEff(x) { return x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function ech(t) { const d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
+
+function rendreOnglets() {
+  const nav = $("barreScenarios");
+  nav.innerHTML = "";
+  etat.scenarios.forEach((sc, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "onglet" + (i === etat.actif ? " active" : "");
+    b.innerHTML = ico(ICONE_USAGE[sc.usage] || "dossier", 15) + ech(sc.nom || ("Scénario " + (i + 1)));
+    b.title = USAGES[sc.usage].label;
+    b.addEventListener("click", () => { etat.actif = i; sauverEtat(); rendreTout(); });
+    nav.appendChild(b);
+  });
+  const esp = document.createElement("span");
+  esp.className = "espace";
+  nav.appendChild(esp);
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "btn sec mini"; add.innerHTML = ico("plus", 14) + "Nouveau";
+  add.addEventListener("click", () => {
+    etat.scenarios.push(scenarioVierge());
+    etat.actif = etat.scenarios.length - 1;
+    sauverEtat(); rendreTout();
+  });
+  nav.appendChild(add);
+  const dup = document.createElement("button");
+  dup.type = "button";
+  dup.className = "btn sec mini"; dup.innerHTML = ico("copier", 14) + "Dupliquer";
+  dup.title = "Copier le scénario courant pour comparer des hypothèses";
+  dup.addEventListener("click", () => {
+    const copie = JSON.parse(JSON.stringify(scenarioActif()));
+    copie.nom = (copie.nom || "Scénario") + " (variante)";
+    etat.scenarios.splice(etat.actif + 1, 0, copie);
+    etat.actif += 1;
+    sauverEtat(); rendreTout();
+  });
+  nav.appendChild(dup);
+  if (etat.scenarios.length > 1) {
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn danger mini"; del.innerHTML = ico("corbeille", 14) + "Supprimer";
+    del.addEventListener("click", () => {
+      if (!confirm("Supprimer le scénario courant ?")) return;
+      etat.scenarios.splice(etat.actif, 1);
+      etat.actif = Math.max(0, etat.actif - 1);
+      sauverEtat(); rendreTout();
+    });
+    nav.appendChild(del);
+  }
+}
+
+/* ---- Panneau d'aide contextuelle (bouton (i)) ---- */
+// Une aide qui signale une hypothèse non normée ou une source peu sûre mérite un bouton
+// ambre : l'avertissement doit se voir sans avoir à ouvrir le panneau.
+const AIDE_ALERTE = /non norm|confiance (faible|moyenne)|à valider|déconseill/i;
+let aideCourante = null;
+
+function fermerAide() {
+  const pop = $("popAide");
+  if (!pop) return;
+  if (pop.hidePopover && pop.hasAttribute("popover")) { try { pop.hidePopover(); } catch (e) { /* déjà fermé */ } }
+  pop.classList.remove("ouvert");
+  if (aideCourante) aideCourante.setAttribute("aria-expanded", "false");
+  aideCourante = null;
+}
+
+function placerAide(pop, btn) {
+  const r = btn.getBoundingClientRect();
+  const p = pop.getBoundingClientRect();
+  const marge = 10, ecart = 7;
+  let gauche = Math.min(r.left, window.innerWidth - p.width - marge);
+  gauche = Math.max(marge, gauche);
+  let haut = r.bottom + ecart;
+  if (haut + p.height > window.innerHeight - marge) {
+    const dessus = r.top - p.height - ecart;   // bascule au-dessus si ça ne tient pas dessous
+    haut = dessus >= marge ? dessus : Math.max(marge, window.innerHeight - p.height - marge);
+  }
+  pop.style.left = Math.round(gauche) + "px";
+  pop.style.top = Math.round(haut) + "px";
+}
+
+function basculerAide(btn, titre, texte) {
+  const pop = $("popAide");
+  if (aideCourante === btn) { fermerAide(); return; }
+  fermerAide();
+  pop.innerHTML = '<span class="aide-titre">' + ico("info", 14) + ech(titre) + "</span>" + ech(texte);
+  aideCourante = btn;
+  btn.setAttribute("aria-expanded", "true");
+  if (pop.showPopover && pop.hasAttribute("popover")) pop.showPopover();
+  else pop.classList.add("ouvert");
+  placerAide(pop, btn);   // après affichage : le panneau doit être mesurable
+}
+
+function boutonAide(ch, scenario) {
+  const texte = (typeof ch.aide === "function") ? ch.aide(scenario) : ch.aide;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn-aide noprint" + (AIDE_ALERTE.test(texte) ? " attention" : "");
+  b.innerHTML = ico("info", 11);
+  b.setAttribute("aria-expanded", "false");
+  b.setAttribute("aria-label", "Aide : " + ch.label);
+  b.title = AIDE_ALERTE.test(texte) ? "Hypothèse à vérifier - cliquer pour le détail" : "Méthode et source - cliquer pour le détail";
+  b.addEventListener("click", ev => { ev.stopPropagation(); basculerAide(b, ch.label, texte); });
+  return b;
+}
+
+// En-tête d'un champ : son intitulé et, s'il y a une aide, le bouton (i) qui l'ouvre.
+function enteteChamp(ch, scenario) {
+  const tete = document.createElement("div");
+  tete.className = "fld-tete";
+  const lab = document.createElement("label");
+  lab.textContent = ch.label;
+  tete.appendChild(lab);
+  if (ch.aide) tete.appendChild(boutonAide(ch, scenario));
+  return tete;
+}
+
+function creerChamp(scenario, ch, cle) {
+  const wrap = document.createElement("div");
+  wrap.className = "fld";
+  if (ch.large) wrap.style.gridColumn = "1 / -1";
+
+  if (ch.type === "typo") {
+    wrap.appendChild(enteteChamp(ch, scenario));
+    const grille = document.createElement("div");
+    grille.className = "grilleTypo";
+    const base = defautChamp(scenario, ch);
+    for (const k of Object.keys(base)) {
+      const c = document.createElement("div");
+      c.className = "fld";
+      const l2 = document.createElement("label");
+      l2.textContent = (k === "T6") ? "T6+" : k;
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = "0"; inp.step = "1";
+      const sv = scenario.saisies[cle + "." + k];
+      inp.value = (sv === undefined || sv === "") ? base[k] : sv;
+      if (Number(inp.value) !== base[k]) inp.classList.add("modifie");
+      inp.addEventListener("input", () => {
+        scenario.saisies[cle + "." + k] = inp.value;
+        inp.classList.toggle("modifie", Number(inp.value) !== base[k]);
+        sauverEtat(); rendreResultats();
+      });
+      c.appendChild(l2); c.appendChild(inp);
+      grille.appendChild(c);
+    }
+    wrap.appendChild(grille);
+  } else if (ch.type === "checkbox") {
+    const ligne = document.createElement("label");
+    ligne.className = "chkligne";
+    const inp = document.createElement("input");
+    inp.type = "checkbox";
+    const sv = scenario.saisies[cle];
+    inp.checked = (sv === undefined) ? ch.def : !!sv;
+    inp.addEventListener("change", () => {
+      scenario.saisies[cle] = inp.checked;
+      sauverEtat(); rendreResultats();
+    });
+    ligne.appendChild(inp);
+    ligne.appendChild(document.createTextNode(ch.label));
+    // La case a son intitulé dans son propre label : le bouton (i) se pose à côté.
+    const tete = document.createElement("div");
+    tete.className = "fld-tete chk";
+    tete.appendChild(ligne);
+    if (ch.aide) tete.appendChild(boutonAide(ch, scenario));
+    wrap.appendChild(tete);
+  } else if (ch.type === "select") {
+    wrap.appendChild(enteteChamp(ch, scenario));
+    const sel = document.createElement("select");
+    const opts = (typeof ch.options === "function") ? ch.options(scenario) : ch.options;
+    for (const o of opts) {
+      const opt = document.createElement("option");
+      opt.value = o.v; opt.textContent = o.t;
+      sel.appendChild(opt);
+    }
+    const sv = scenario.saisies[cle];
+    // defautChamp et non ch.def : un défaut peut être calculé par une fonction (diamètre
+    // dépendant du matériau, matériau du retour recopiant celui de l'aller), auquel cas
+    // affecter ch.def laisserait la liste vide.
+    sel.value = (sv === undefined) ? String(defautChamp(scenario, ch)) : sv;
+    sel.addEventListener("change", () => {
+      scenario.saisies[cle] = sel.value;
+      const lien = RATIOS_LIES[scenario.usage];
+      if (lien && lien.selon === ch.id) delete scenario.saisies[scenario.usage + "." + lien.champ];
+      // Changer de mode reprend l'efficacité de stockage de la technologie associée
+      // et la fenêtre de recharge correspondante.
+      if (ch.id === "modeT") { delete scenario.saisies["coefR"]; delete scenario.saisies["tr"]; }
+      // Les gammes de diamètres diffèrent d'un matériau à l'autre : un diamètre mémorisé
+      // pour l'ancien matériau n'existe pas forcément dans le nouveau.
+      if (ch.id === "bMatAller") delete scenario.saisies["bDeAller"];
+      sauverEtat(); rendreFormulaire(); rendreResultats();
+    });
+    wrap.appendChild(sel);
+  } else { // number
+    wrap.appendChild(enteteChamp(ch, scenario));
+    const ligne = document.createElement("div");
+    ligne.className = "ligne";
+    const inp = document.createElement("input");
+    inp.type = "number";
+    if (ch.min !== undefined) inp.min = ch.min;
+    if (ch.max !== undefined) inp.max = ch.max;
+    if (ch.step !== undefined) inp.step = ch.step;
+    const def = defautChamp(scenario, ch);
+    const sv = scenario.saisies[cle];
+    inp.value = (sv === undefined || sv === "") ? def : sv;
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "reset noprint"; btn.textContent = "défaut";
+    btn.title = "Rétablir la valeur par défaut (" + def + ")";
+    const maj = () => {
+      const estDef = Number(inp.value) === Number(def);
+      inp.classList.toggle("modifie", !estDef);
+      btn.style.display = estDef ? "none" : "";
+    };
+    btn.addEventListener("click", () => {
+      delete scenario.saisies[cle];
+      inp.value = defautChamp(scenario, ch);
+      maj(); sauverEtat(); rendreResultats();
+    });
+    inp.addEventListener("input", () => {
+      scenario.saisies[cle] = inp.value;
+      maj(); sauverEtat(); rendreResultats();
+    });
+    ligne.appendChild(inp);
+    if (ch.unite) {
+      const u = document.createElement("span");
+      u.className = "unite"; u.textContent = ch.unite;
+      ligne.appendChild(u);
+    }
+    ligne.appendChild(btn);
+    wrap.appendChild(ligne);
+    maj();
+  }
+  return wrap;
+}
+
+function rendreFormulaire() {
+  fermerAide();   // les boutons (i) vont être détruits et reconstruits
+  const sc = scenarioActif();
+  $("inpProjet").value = sc.nom || "";
+  const sel = $("selUsage");
+  if (!sel.options.length) {
+    for (const [k, u] of Object.entries(USAGES)) {
+      const o = document.createElement("option");
+      o.value = k; o.textContent = u.label;
+      sel.appendChild(o);
+    }
+  }
+  sel.value = sc.usage;
+  const zu = $("zoneChampsUsage");
+  zu.innerHTML = "";
+  // Un champ porteur d'un prédicat "si" n'est rendu que s'il a un sens dans la configuration
+  // courante : il garde sa valeur, il n'est simplement pas affiché.
+  for (const ch of USAGES[sc.usage].champs) {
+    if (ch.si && !ch.si(sc)) continue;
+    zu.appendChild(creerChamp(sc, ch, sc.usage + "." + ch.id));
+  }
+  const zh = $("zoneHypotheses");
+  zh.innerHTML = "";
+  if (sc.usage !== "logement") zh.appendChild(creerChamp(sc, CHAMP_MODE_TERT, CHAMP_MODE_TERT.id));
+  for (const ch of HYPOTHESES) zh.appendChild(creerChamp(sc, ch, ch.id));
+  const zb = $("zoneBouclage");
+  zb.innerHTML = "";
+  for (const ch of CHAMPS_BOUCLAGE) {
+    if (ch.si && !ch.si(sc)) continue;
+    zb.appendChild(creerChamp(sc, ch, ch.id));
+  }
+  rendreSchema();
+  const zv = $("zoneVerif");
+  zv.innerHTML = "";
+  for (const ch of CHAMPS_VERIF) zv.appendChild(creerChamp(sc, ch, ch.id));
+}
+
+function carte(valeur, libelle) {
+  return '<div class="card"><div class="v">' + valeur + '</div><div class="k">' + libelle + '</div></div>';
+}
+function badgeEcart(pc) {
+  // pc : écart en % (existant - calculé)/calculé ; l'existant doit atteindre la valeur calculée
+  const cls = (pc >= -10) ? "ok" : (pc >= -30 ? "alerte" : "ko");
+  const txt = (pc >= 0 ? "+" : "") + fmt(pc, 0) + " %";
+  return '<span class="badge ' + cls + '">' + txt + '</span>';
+}
+
+function rendreResultats() {
+  const sc = scenarioActif();
+  const r = calculer(sc);
+  const z = $("zoneResultats");
+  const s = r.saisies;
+  let h = "";
+
+  if (r.vide) {
+    z.innerHTML = '<div class="notice">Renseigner les données du bâtiment pour obtenir les résultats.</div>';
+    $("zoneMethodo").innerHTML = "";
+    rendreEnteteImpression(sc);
+    return;
+  }
+
+  // ---- Besoins ----
+  h += '<h3>' + ico("gouttes", 13) + 'Besoins ECS</h3><div class="synth">';
+  h += carte(fmt(r.besoinJour60) + " <small>L/j à 60 °C</small>", "Besoin journalier (" + fmt(r.besoinJour40) + " L/j à 40 °C)");
+  if (r.type === "logement") {
+    h += carte(fmt(r.v10) + " <small>L à 60 °C</small>", "Pointe 10 min (COSTIC)");
+    h += carte(fmt(r.v1h) + " <small>L à 60 °C</small>", "Pointe 1 h (COSTIC)");
+  } else {
+    h += carte(fmt(r.vPointe60) + " <small>L à 60 °C</small>", "Pointe : " + ech(r.pointeLib));
+  }
+  h += '</div>';
+  if (r.type === "logement") {
+    h += '<div class="notice">' + fmt(r.n) + " logements, " + fmt(r.ns, 1) + " logements standards (coefficients " +
+      (s.parc === "social" ? "parc social" : "parc privé") + " [G1]). Pointe 2 h : " + fmt(r.v2h) + " L à 60 °C.</div>";
+  } else if (r.lignes.length > 1) {
+    h += '<div class="notice">Détail : ' + r.lignes.map(l => ech(l.lib) + " " + fmt(l.v40) + " L (" + ech(l.det) + ")").join(" ; ") + ", à 40 °C.</div>";
+  }
+  if (r.p10minSante) {
+    h += '<div class="notice">Pointe 10 min santé (formule COSTIC/SOCOL, n = lits) : ' + fmt(r.p10minSante) + " L à 60 °C.</div>";
+  }
+
+  // ---- Stockage / production ----
+  h += '<h3>' + ico("ballon", 13) + 'Stockage et production</h3>';
+  if (r.type === "logement") {
+    if (r.mode === "accumulation") {
+      h += '<div class="synth">';
+      h += carte(fmt(r.vAcc) + " <small>L</small>", "Volume d'accumulation (besoins journaliers maximaux = 2 x moyens [S1])");
+      h += carte(fmt(r.pAcc, 1) + " <small>kW</small>", "Puissance de reconstitution en " + r.trAcc + " h (régime 10/60 °C)");
+      h += '</div>';
+    } else {
+      h += '<table><thead><tr><th class="num">Volume total (L)</th><th class="num">Puissance échangeur (kW)</th><th>Observation</th></tr></thead><tbody>';
+      for (const c of r.couples) {
+        h += '<tr><td class="num">' + fmt(c.v) + '</td><td class="num">' + fmt(c.p, 1) + '</td><td>' + (c.horsMin ? "Sous le volume minimal" : "") + '</td></tr>';
+      }
+      h += '</tbody></table>';
+      h += '<div class="notice">Couples équivalents P = ' + r.pFormule.a + ' x V^' + r.pFormule.b + ' x Ns (abaque COSTIC [S1], régime 10/60 °C, valable au-delà de 10 logements standards) : choisir selon la place disponible et la puissance mobilisable. ';
+      if (r.vMin) h += 'Volume minimal en mode "arrêts de circulation" : ' + fmt(r.vMin) + ' L ([S1] p. 23' + (r.pBoucleRech ? ', pertes de bouclage ' + fmt(r.pBoucleRech, 2) + ' kW réchauffées par la production' : '') + '). ';
+      h += 'Production instantanée pure (déconseillée sans stockage [S1]) : ' + m3(r.qInst) + ' m³/h à 60 °C, soit ' + fmt(r.pInst) + ' kW.</div>';
+      if (r.pBoucleRech > 0) {
+        h += '<div class="live">' + ico("info", 16) + '<span>Bouclage réchauffé par la production : ajouter environ 2,5 x les pertes du bouclage, soit + <b>' + fmt(2.5 * r.pBoucleRech, 1) + ' kW</b> [S1] p. 41 (3 à 5 x selon le raccordement du retour, [B1] fig. 82).</span></div>';
+      }
+    }
+  } else {
+    h += '<div class="synth">';
+    if (r.mode === "instantane") {
+      h += carte("Sans stockage", "Mode retenu : instantané");
+      h += carte(fmt(r.pInstant, 1) + " <small>kW</small>", "Puissance de l'échangeur (moyenne sur la pointe)");
+    } else {
+      h += carte(fmt(r.vReco) + " <small>L</small>", "Volume de stockage recommandé (cible " + fmt(r.vCible) + " L)");
+      h += carte(fmt(r.pReco, 1) + " <small>kW</small>", "Puissance de production associée");
+    }
+    h += '</div>';
+    h += '<table><thead><tr><th>Mode de production</th><th class="num">Volume</th><th class="num">Puissance</th><th class="num">Effic.</th><th class="num">Recharge</th></tr></thead><tbody>';
+    for (const c of r.comparatif) {
+      h += '<tr' + (c.mode === r.mode ? ' class="reco"' : '') + '><td>' + ech(c.label) + '</td>' +
+        '<td class="num">' + (c.v > 0 ? fmt(c.v) + " L" : "sans") + '</td>' +
+        '<td class="num">' + fmt(c.p, 1) + ' kW</td>' +
+        '<td class="num">' + fmtEff(c.R) + '</td>' +
+        '<td class="num">' + fmt(c.tr, 1) + ' h</td></tr>';
+    }
+    h += '</tbody></table>';
+    h += '<div class="notice">Comparatif : chaque mode est chiffré avec l\'efficacité de stockage de sa technologie et sa propre fenêtre de recharge. La ligne surlignée est le mode retenu, avec vos valeurs saisies.</div>';
+    if (r.accuInutile) {
+      h += '<div class="live">' + ico("info", 16) + '<span>Sur cet usage, l\'accumulation demande à la fois plus de volume et plus de puissance que la semi-accumulation : les pointes sont trop rapprochées (fenêtre de recharge de ' + fmt(r.comparatif.find(c => c.mode === "accumulation").tr, 1) + ' h seulement) pour que le stockage journalier soit reconstitué à faible puissance.</span></div>';
+    }
+    if (r.mode !== "instantane") {
+      h += '<div class="notice"><b>Courbe volume / puissance du mode retenu</b> (efficacité ' + fmtEff(s.coefR) + ', recharge ' + fmt(r.tr, 1) + ' h). Au-delà du palier, agrandir le ballon n\'apporte plus rien.</div>';
+      h += '<table><thead><tr><th class="num">Volume (L)</th><th class="num">Puissance requise (kW)</th></tr></thead><tbody>';
+      h += '<tr><td class="num">0</td><td class="num">' + fmt(r.pInstant, 1) + '</td></tr>';
+      for (const c of r.couples) {
+        h += '<tr' + (c.v === r.vReco ? ' class="reco"' : '') + '><td class="num">' + fmt(c.v) + '</td><td class="num">' + fmt(c.p, 1) + '</td></tr>';
+        if (c.p <= r.pPlancher * 1.001 && c.v >= r.vReco) break; // palier atteint, la suite n'apporte rien
+      }
+      h += '</tbody></table>';
+    }
+    h += '<div class="notice">Méthode du bilan sur la pointe [S2], identique pour tous les modes : la puissance couvre le complément de la pointe non fourni par le stockage (efficacité ' + fmtEff(s.coefR) + '), sans descendre sous ' +
+      (r.mode === "accumulation"
+        ? fmt(r.pAccu, 1) + ' kW, recharge de la totalité du besoin journalier pendant la fenêtre de ' + fmt(r.tr, 1) + ' h'
+        : fmt(r.pPlancher, 1) + ' kW (remontée en température en ' + fmt(r.tr, 1) + ' h : ' + fmt(r.pReconst, 1) + ' kW ; besoin journalier étalé sur 24 h : ' + fmt(r.pJourMoy, 1) + ' kW)') +
+      '. Stock couvrant la journée entière : ' + fmt(r.vAccJour) + ' L. Le mode ne change pas la méthode, il désigne le point retenu sur cette courbe.</div>';
+  }
+
+  // ---- Bouclage ----
+  h += '<h3>' + ico("boucle", 13) + 'Maintien en température</h3>';
+  if (!r.bcl) {
+    h += '<div class="notice">Non calculé (longueur aller nulle).</div>';
+  } else if (r.bcl.maintien === "sans") {
+    h += '<div class="live">' + ico("info", 16) + '<span>Distribution <b>sans maintien en température</b> : aucun retour, aucun traçage, donc aucune puissance de compensation. Admissible uniquement si le volume entre la production et le point de puisage le plus éloigné reste inférieur ou égal à <b>3 litres</b> (arrêté du 30/11/2005) et si les antennes ne dépassent pas <b>8 m</b> (NF DTU 60.11 P1-2). Au-delà, un bouclage ou un traçage devient nécessaire.</span></div>';
+  } else if (r.bcl.erreur) {
+    h += '<div class="regwarn">' + ico("attention", 17) + ech(r.bcl.erreur) + '</div>';
+  } else if (r.bcl.maintien === "tracage") {
+    const b = r.bcl;
+    h += '<div class="synth">';
+    h += carte(fmt(b.pertes / 1000, 2) + " <small>kW</small>", "Puissance de traçage à installer");
+    h += carte(fmt(b.wParM, 1) + " <small>W/m</small>", "Puissance linéique du cordon");
+    h += carte("Aucun", "Retour de bouclage (supprimé par le traçage)");
+    h += '</div>';
+    h += '<div class="notice">Un seul tube maintenu en température, sur ' + fmt(b.La) + ' m : pas de canalisation de retour, donc pas de débit ni de circulateur, et des pertes environ deux fois plus faibles qu\'un réseau bouclé de même tracé. Calcul en classe ' + b.classe + ' (k maxi NF EN 12828), ' + ech(mat(b.matAller).label) + ' De ' + b.deAller + ', distribution à ' + fmt(s.tsto) + ' °C dans une ambiance à ' + fmt(s.bTamb) + ' °C.</div>';
+    if (b.wParM > 12 || b.wParM < 4) {
+      h += '<div class="regwarn">' + ico("attention", 17) + 'Puissance linéique de ' + fmt(b.wParM, 1) + ' W/m, éloignée de l\'ordre de grandeur usuel d\'environ 7 W/m avec un calorifuge correct (Energie+) : vérifier le diamètre, la classe d\'isolation et la température ambiante saisis.</div>';
+    }
+    h += '<div class="live">' + ico("info", 16) + '<span>Le traçage supprime la circulation en période de non-puisage, et une panne de cordon passe facilement inaperçue : <b>risque légionelles accru</b>. À réserver aux distributions à puisages réguliers, avec suivi du bon fonctionnement. Cette puissance est électrique et indépendante de la production ECS.</span></div>';
+  } else {
+    const b = r.bcl;
+    const mr = mat(b.matRetour);
+    h += '<div class="synth">';
+    h += carte(m3(b.qRetenu) + " <small>m³/h</small>", "Débit de bouclage total" + (b.nb > 1 ? " (" + m3(b.qParBoucle) + " m³/h par boucle)" : ""));
+    h += carte(fmt(b.pertes) + " <small>W</small>", "Pertes du réseau bouclé (" + fmt(b.pAller) + " W aller + " + fmt(b.pRetour) + " W retour)");
+    h += carte(ech(mr.label) + " " + b.tube.di + "/" + b.tube.de, "Retour d'une boucle (v = " + fmt(b.vitesse, 2) + " m/s)");
+    if (b.nb > 1) h += carte(ech(mr.label) + " " + b.collecteur.di + "/" + b.collecteur.de, "Collecteur de retour (v = " + fmt(b.vitesseColl, 2) + " m/s)");
+    h += '</div>';
+    h += '<div class="notice">Débit issu des pertes : ' + m3(b.qPertes) + ' m³/h (Q = P / (1,16 x ' + b.chute + ' K), [B1])' +
+      (b.nb > 1 ? ', réparti sur ' + fmt(b.nb) + ' boucles' : '') +
+      ' ; plancher à 0,2 m/s dans les retours : ' + m3(b.qMin) + ' m³/h (NF DTU 60.11). Pertes en classe ' + b.classe + ' (k maxi NF EN 12828), boucle à ' + fmt(s.tsto - b.chute / 2, 1) + ' °C en moyenne dans une ambiance à ' + fmt(s.bTamb) + ' °C, aller ' + ech(mat(b.matAller).label) + ' De ' + b.deAller + ' sur ' + fmt(b.La) + ' m, retour ' + ech(mr.label) + ' sur ' + fmt(b.Lr) + ' m' +
+      (b.kArchi !== 1 ? '. Architecture ' + ech(ARCHI_BOUCLAGE[b.archi].label) + ' : pertes corrigées de ' + fmt((b.kArchi - 1) * 100, 0) + ' % ([B1] fig. 15)' : '') + '.</div>';
+    h += '<div class="live">' + ico("info", 16) + '<span>Puissance de compensation des pertes : <b>' + fmt(b.pertes / 1000, 2) + ' kW</b> (réchauffeur de boucle dédié = pertes maximales [B1] p. 102). ' + ech(mr.note) + '</span></div>';
+    if (b.depasse) {
+      h += '<div class="regwarn">' + ico("attention", 17) + 'Le débit d\'une boucle dépasse le plus gros diamètre de la table, même à la vitesse maximale : <b>augmenter le nombre de boucles</b> ou réduire la longueur du réseau.</div>';
+    } else if (b.tube.de >= 42) {
+      h += '<div class="regwarn">' + ico("attention", 17) + 'Retour de boucle en ' + b.tube.di + '/' + b.tube.de + ', diamètre inhabituel pour un retour de bouclage. Un réseau réel de cette ampleur se découpe en plusieurs boucles, chacune avec son propre retour de petit diamètre raccordé sur un collecteur : augmenter le nombre de boucles.</div>';
+    }
+    if (b.forceParBoucles) {
+      h += '<div class="regwarn">' + ico("attention", 17) + 'Avec ' + fmt(b.nb) + ' boucles, le plancher de 0,2 m/s impose ' + m3(b.qRetenu) + ' m³/h alors que les pertes n\'en demandent que ' + m3(b.qPertes) + ' m³/h. C\'est le multibouclage que [B1] proscrit : réduire le nombre de boucles.</div>';
+    }
+    if (b.depasseColl) {
+      h += '<div class="regwarn">' + ico("attention", 17) + 'Le collecteur de retour dépasse le plus gros diamètre de la table : prévoir plusieurs productions ou des sous-stations ([B1] p. 16).</div>';
+    }
+  }
+
+  // ---- Vérification existant ----
+  const vv = s.vVol, vp = s.vPui, vd = s.vDebitM3 * 1000; // saisi en m3/h, comparé en L/h
+  if (vv > 0 || vd > 0 || vp > 0) {
+    h += '<h3>' + ico("verifier", 13) + 'Vérification de l\'installation existante</h3><table><thead>';
+    h += '<tr><th>Grandeur</th><th class="num">Existant</th><th class="num">Calculé</th><th>Écart</th></tr></thead><tbody>';
+    if (vv > 0) {
+      let vRef = null, note = "";
+      if (r.type === "logement") {
+        if (r.mode === "accumulation") { vRef = r.vAcc; }
+        else {
+          const pNec = r.ns * r.pFormule.a * Math.pow(vv, r.pFormule.b) + 2.5 * r.pBoucleRech;
+          note = "Avec ce volume, puissance nécessaire : " + fmt(pNec, 1) + " kW" + (r.pBoucleRech > 0 ? " (bouclage inclus)" : "") + ".";
+          if (r.vMin) vRef = r.vMin;
+        }
+      } else { vRef = r.vReco; }
+      if (vRef) {
+        const pc = (vv - vRef) / vRef * 100;
+        h += '<tr><td>Volume de stockage</td><td class="num">' + fmt(vv) + ' L</td><td class="num">' + fmt(vRef) + ' L</td><td>' + badgeEcart(pc) + '</td></tr>';
+      }
+      if (note) h += '<tr><td colspan="4"><span class="hint">' + note + '</span></td></tr>';
+    }
+    if (vp > 0) {
+      let pRef = null;
+      if (r.type === "logement") {
+        pRef = (r.mode === "accumulation") ? r.pAcc : r.ns * r.pFormule.a * Math.pow(Math.max(vv, 100), r.pFormule.b) + 2.5 * r.pBoucleRech;
+      } else {
+        pRef = (vv > 0) ? r.pFn(vv) : r.pReco;
+      }
+      const pc = (vp - pRef) / pRef * 100;
+      h += '<tr><td>Puissance de production' + (vv > 0 ? " (pour le volume existant)" : "") + '</td><td class="num">' + fmt(vp, 1) + ' kW</td><td class="num">' + fmt(pRef, 1) + ' kW</td><td>' + badgeEcart(pc) + '</td></tr>';
+    }
+    if (vd > 0 && r.bcl && !r.bcl.erreur) {
+      const pc = (vd - r.bcl.qRetenu) / r.bcl.qRetenu * 100;
+      h += '<tr><td>Débit de bouclage</td><td class="num">' + m3(vd) + ' m³/h</td><td class="num">' + m3(r.bcl.qRetenu) + ' m³/h</td><td>' + badgeEcart(pc) + '</td></tr>';
+    }
+    h += '</tbody></table><div class="notice">Appréciation indicative : vert si l\'existant atteint la valeur calculée (à 10 % près), orange jusqu\'à 30 % en dessous, rouge au-delà.</div>';
+  }
+
+  for (const a of r.avert) h += '<div class="regwarn">' + ico("attention", 17) + ech(a) + '</div>';
+  z.innerHTML = h;
+  rendreMethodo(r);
+  rendreEnteteImpression(sc);
+}
+
+function rendreMethodo(r) {
+  const s = r.saisies;
+  let h = "<ul>";
+  if (r.type === "logement") {
+    h += "<li>Besoins et pointes : méthode COSTIC, guide ADEME/COSTIC 2016 \"Les besoins d'eau chaude sanitaire en habitat individuel et collectif\" (valeurs mesurées, pointes à 60 °C) et guide ADEME/EDF/GRDF/COSTIC 2019 \"Le dimensionnement des systèmes de production d'ECS\" (couples volume/puissance, régime 10/60 °C).</li>";
+    h += "<li>Besoin moyen : " + s.ratioStd + " L/j/logement standard à 60 °C ; " + fmt(r.ns, 1) + " logements standards (coefficients d'équivalence " + (s.parc === "social" ? "parc social" : "parc privé") + ").</li>";
+  } else {
+    h += "<li>Besoins journaliers : étude COSTIC/GRDF/ADEME 2020 \"Vers une meilleure connaissance des besoins d'ECS en tertiaire\" (ratios mesurés, exprimés à 40 °C).</li>";
+    h += "<li>Stockage : méthode du bilan sur la période de pointe (type ThermExcel/ECSTHERM, non normative) ; efficacité de stockage " + fmtEff(s.coefR) + ", fenêtre de recharge " + fmt(r.tr, 1) + " h, stockage à " + s.tsto + " °C, eau froide " + s.tef + " °C.</li>";
+    h += "<li>Mode de production : " + ech(MODES_TERT[r.mode].label) + ". COSTIC ne publiant pas d'abaques par mode hors habitat, le mode ne change pas la méthode : il désigne le point retenu sur la courbe volume/puissance et l'efficacité de stockage de la technologie associée (ballon à échangeur incorporé 0,5-0,8 selon Energie+, ballon stratifié sur échangeur externe 0,80-0,95 selon [S2]).</li>";
+    h += "<li>Pointe retenue : " + ech(r.pointeLib) + ".</li>";
+  }
+  h += "<li>Bouclage : guide COSTIC/ADEME 2021 \"La conception des réseaux bouclés d'ECS\" (méthode NF DTU 60.11 P1-2) : Q = pertes / (1,16 x chute), chute maxi " + s.bChute + " K, vitesse retour 0,2 à 0,5 m/s (0,3 m/s conseillé en cuivre), pertes en classe d'isolation " + s.bClasse + " (k maxi NF EN 12828).</li>";
+  h += "<li>Réglementation : arrêté du 30 novembre 2005 (art. 36 arrêté du 23/06/1978 modifié) : 50 °C mini en tout point du réseau bouclé, 55 °C mini en sortie de stockage au-delà de 400 L (ou montée quotidienne), antennes non bouclées 3 L maxi (8 m maxi selon NF DTU 60.11) ; 50 °C maxi aux puisages des pièces de toilette.</li>";
+  const flags = [];
+  if (r.type !== "logement" && !["restaurant", "sport"].includes(r.usage)) flags.push("la répartition de la pointe (" + ech(r.pointeLib) + ") est une hypothèse de travail non normée, à ajuster au projet");
+  if (r.type !== "logement") flags.push("la fenêtre de recharge (" + fmt(r.tr, 1) + " h) est déduite du profil journalier de l'usage et non d'une source : c'est elle qui fixe le palier de puissance quand le volume augmente");
+  if (r.usage === "hotel" && s.standing === "e12") flags.push("ratio 1-2 étoiles sans valeur mesurée fiable (confiance faible)");
+  if (r.usage === "hotel" && s.standing === "e5") flags.push("ratio 5 étoiles issu d'un échantillon de 4 hôtels (confiance moyenne)");
+  if (r.usage === "scolaire" && s.internes > 0) flags.push("ratio internat issu d'une source belge (Energie+), confiance moyenne");
+  if (flags.length) h += "<li><b>Hypothèses à valider :</b> " + flags.join(" ; ") + ".</li>";
+  h += "<li>Sources détaillées et niveaux de confiance : docs/methodes.md du projet.</li>";
+  h += "</ul>";
+  $("zoneMethodo").innerHTML = h;
+}
+
+function rendreEnteteImpression(sc) {
+  $("impressionMeta").textContent =
+    (sc.nom || "Scénario sans nom") + " - " + USAGES[sc.usage].label +
+    " - édité le " + new Date().toLocaleDateString("fr-FR") +
+    " - Calculette ECS et Bouclage (valeurs par défaut sourcées COSTIC/ADEME, voir docs/methodes.md)";
+}
+
+/* ---- Synthèse texte (presse-papiers) ---- */
+function syntheseTexte() {
+  const sc = scenarioActif();
+  const r = calculer(sc);
+  const s = r.saisies;
+  const L = [];
+  L.push("FICHE DE DIMENSIONNEMENT ECS ET BOUCLAGE");
+  L.push("Projet : " + (sc.nom || "(sans nom)"));
+  L.push("Usage : " + USAGES[sc.usage].label);
+  L.push("Date : " + new Date().toLocaleDateString("fr-FR"));
+  L.push("");
+  if (r.vide) { L.push("(données non renseignées)"); return L.join("\n"); }
+  L.push("BESOINS ECS");
+  L.push("- Besoin journalier : " + fmt(r.besoinJour60) + " L/j à 60 °C (" + fmt(r.besoinJour40) + " L/j à 40 °C)");
+  if (r.type === "logement") {
+    L.push("- " + fmt(r.n) + " logements, " + fmt(r.ns, 1) + " logements standards (" + (s.parc === "social" ? "parc social" : "parc privé") + ")");
+    L.push("- Pointe 10 min : " + fmt(r.v10) + " L à 60 °C ; pointe 1 h : " + fmt(r.v1h) + " L ; pointe 2 h : " + fmt(r.v2h) + " L (COSTIC)");
+  } else {
+    L.push("- Pointe : " + r.pointeLib + " soit " + fmt(r.vPointe60) + " L à 60 °C");
+  }
+  L.push("");
+  L.push("STOCKAGE ET PRODUCTION");
+  if (r.type === "logement") {
+    if (r.mode === "accumulation") {
+      L.push("- Accumulation : " + fmt(r.vAcc) + " L, reconstitution " + fmt(r.pAcc, 1) + " kW en " + r.trAcc + " h (COSTIC 2019)");
+    } else {
+      L.push("- Couples volume/puissance (abaque COSTIC 2019, régime 10/60 °C) :");
+      for (const c of r.couples.slice(0, 8)) L.push("    " + fmt(c.v) + " L -> " + fmt(c.p, 1) + " kW" + (c.horsMin ? " (sous volume minimal)" : ""));
+      if (r.vMin) L.push("- Volume minimal (arrêts de circulation) : " + fmt(r.vMin) + " L");
+      if (r.pBoucleRech > 0) L.push("- Surpuissance bouclage réchauffé par la production : +" + fmt(2.5 * r.pBoucleRech, 1) + " kW (2,5 x pertes)");
+    }
+  } else {
+    L.push("- Mode de production : " + MODES_TERT[r.mode].label);
+    if (r.mode === "instantane") {
+      L.push("- Sans stockage, puissance échangeur " + fmt(r.pInstant, 1) + " kW (moyenne sur la pointe, à recaler sur le débit de pointe instantané)");
+    } else {
+      L.push("- Volume recommandé : " + fmt(r.vReco) + " L (cible " + fmt(r.vCible) + " L), puissance associée " + fmt(r.pReco, 1) + " kW");
+    }
+    L.push("- Comparatif des modes (efficacité et fenêtre de recharge propres à chacun) :");
+    for (const c of r.comparatif) {
+      L.push("    " + c.label + " : " + (c.v > 0 ? fmt(c.v) + " L" : "sans stockage") + " / " + fmt(c.p, 1) + " kW"
+        + " (efficacité " + fmtEff(c.R) + ", recharge " + fmt(c.tr, 1) + " h)" + (c.mode === r.mode ? "  <- retenu" : ""));
+    }
+    L.push("- Méthode du bilan de pointe, efficacité stockage " + fmtEff(s.coefR) + ", fenêtre de recharge " + fmt(r.tr, 1) + " h, stockage " + s.tsto + " °C, eau froide " + s.tef + " °C");
+  }
+  L.push("");
+  L.push("MAINTIEN EN TEMPERATURE");
+  if (!r.bcl) {
+    L.push("- Non calculé");
+  } else if (r.bcl.maintien === "sans") {
+    L.push("- Sans maintien en température : ni retour ni traçage, aucune puissance de compensation");
+    L.push("- Admissible seulement si antenne inférieure ou égale à 3 L (arrêté du 30/11/2005) et à 8 m (NF DTU 60.11)");
+  } else if (r.bcl.erreur) {
+    L.push("- Non calculé : " + r.bcl.erreur);
+  } else if (r.bcl.maintien === "tracage") {
+    const b = r.bcl;
+    L.push("- Traçage électrique, sans canalisation de retour ni circulateur");
+    L.push("- Puissance de traçage : " + fmt(b.pertes / 1000, 2) + " kW, soit " + fmt(b.wParM, 1) + " W/m sur " + fmt(b.La) + " m (classe " + b.classe + ", ambiance " + fmt(s.bTamb) + " °C)");
+    L.push("- Puissance électrique, indépendante de la production ECS. Risque légionelles accru faute de circulation");
+  } else {
+    const b = r.bcl;
+    const mr = mat(b.matRetour);
+    L.push("- Réseau bouclé, architecture : " + ARCHI_BOUCLAGE[b.archi].label + (b.kArchi !== 1 ? " (pertes corrigées de " + fmt((b.kArchi - 1) * 100, 0) + " %)" : ""));
+    L.push("- Pertes du réseau bouclé : " + fmt(b.pertes) + " W (" + fmt(b.pAller) + " aller + " + fmt(b.pRetour) + " retour), classe " + b.classe + ", ambiance " + fmt(s.bTamb) + " °C");
+    L.push("- Débit de bouclage total : " + m3(b.qRetenu) + " m³/h sur " + fmt(b.nb) + " boucle(s) (chute " + b.chute + " K ; plancher 0,2 m/s : " + m3(b.qMin) + " m³/h)");
+    L.push("- Réseau aller : " + mat(b.matAller).label + " De " + b.deAller + " sur " + fmt(b.La) + " m");
+    L.push("- Retour d'une boucle : " + mr.label + " " + b.tube.di + "/" + b.tube.de + " pour " + m3(b.qParBoucle) + " m³/h (v = " + fmt(b.vitesse, 2) + " m/s)");
+    if (b.nb > 1) L.push("- Collecteur de retour : " + mr.label + " " + b.collecteur.di + "/" + b.collecteur.de + " (v = " + fmt(b.vitesseColl, 2) + " m/s)");
+    L.push("- Puissance de compensation : " + fmt(b.pertes / 1000, 2) + " kW");
+  }
+  L.push("");
+  L.push("Méthodes : COSTIC/ADEME 2016-2019-2021, arrêté du 30/11/2005, NF DTU 60.11. Valeurs par défaut sourcées, modifiées le cas échéant (voir docs/methodes.md). Pré-dimensionnement à valider par étude détaillée.");
+  return L.join("\n");
+}
+
+async function copierSynthese() {
+  const txt = syntheseTexte();
+  try {
+    await navigator.clipboard.writeText(txt);
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = txt; document.body.appendChild(ta);
+    ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+  }
+  flashBouton("btnExport", "valider", "Synthèse copiée !", "presse_papier", "Copier la synthèse");
+}
+
+/* Confirmation brève sur le bouton lui-même. innerHTML et non textContent : le bouton porte
+   une icône qu'il faut redessiner. */
+function flashBouton(id, icoOk, texteOk, icoNormal, texteNormal) {
+  const b = $(id);
+  if (!b) return;
+  b.innerHTML = ico(icoOk, 16) + texteOk;
+  setTimeout(() => { b.innerHTML = ico(icoNormal, 16) + texteNormal; }, 1800);
+}
+
+/* ---- Icônes (tracés Lucide, inlinés : aucune requête externe) ---- */
+const TRACES_ICONES = {
+  gouttes: '<path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/>',
+  ballon: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/>',
+  boucle: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  jauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  verifier: '<path d="m8 11 2 2 4-4"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  imprimer: '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+  presse_papier: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  copier: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  corbeille: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  valider: '<path d="M20 6 9 17l-5-5"/>',
+  attention: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  immeuble: '<rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
+  bureau: '<rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  hotel: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
+  couverts: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+  sante: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
+  scolaire: '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+  sport: '<path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1-2.828-2.829l2.828-2.828a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/>',
+  lune: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  soleil: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  engrenage: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  fermer: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  livre: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+  base_donnees: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+  dossier: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  enregistrer: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  ouvrir: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  historique: '<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/>',
+  reglages: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>'
+};
+function ico(nom, taille) {
+  const traces = TRACES_ICONES[nom] || TRACES_ICONES.info;
+  return '<svg class="ico" width="' + (taille || 16) + '" height="' + (taille || 16) + '" viewBox="0 0 24 24"'
+    + ' fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
+    + ' aria-hidden="true">' + traces + '</svg>';
+}
+// Tout élément portant data-ico reçoit l'icône Lucide correspondante en tête de son contenu.
+// Évite de recopier des SVG entiers dans le HTML : un nom d'icône suffit.
+function poserIcones(racine) {
+  (racine || document).querySelectorAll("[data-ico]").forEach(el => {
+    if (el.dataset.icoPose) return;            // ne pas doubler si la fonction est rappelée
+    const taille = +el.dataset.icoTaille || 16;
+    el.insertAdjacentHTML("afterbegin", ico(el.dataset.ico, taille));
+    el.dataset.icoPose = "1";
+  });
+}
+// Icône associée à chaque usage, pour identifier un scénario d'un coup d'oeil dans les onglets.
+const ICONE_USAGE = {
+  logement: "immeuble", bureaux: "bureau", hotel: "hotel", restaurant: "couverts",
+  sante: "sante", scolaire: "scolaire", sport: "sport"
+};
+
+/* ---- Thème clair/sombre (même mécanique que le Sélectionneur de radiateurs) ---- */
+function appliquerTheme(t) {
+  document.documentElement.dataset.theme = t;
+  const b = $("btnTheme");
+  b.innerHTML = ico(t === "dark" ? "soleil" : "lune", 16);
+  b.title = t === "dark" ? "Passer en thème clair" : "Passer en thème sombre";
+}
+function themeMemorise() { try { return localStorage.getItem("calculette_ecs_theme"); } catch (e) { return null; } }
+function initTheme() {
+  appliquerTheme(themeMemorise() || "light");
+  $("btnTheme").addEventListener("click", () => {
+    const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem("calculette_ecs_theme", t); } catch (e) {}
+    appliquerTheme(t);
+  });
+}
+
+/* ============================ PANNEAU "À PROPOS" (rouage) ============================
+   Ce que contient l'outil : version, périmètre couvert et registre des sources. Les
+   compteurs sont calculés à l'ouverture, jamais recopiés à la main, pour qu'ils ne
+   puissent pas mentir après l'ajout d'un usage, d'un ratio ou d'une source. */
+/* Journal des versions. Dates relevées sur les étiquettes git du dépôt, pas de mémoire.
+   La version affichée plus haut en découle : une seule source, donc pas de divergence
+   possible entre l'en-tête du panneau et cette liste. */
+const CHANGELOG = [
+  { v: "v24", date: "2026-08-29", titre: "Enregistrer et ouvrir un projet",
+    texte: "Les scénarios ne vivaient que dans le navigateur : ni changement de poste, ni nettoyage du cache, ni passage du dossier à un collègue. Deux boutons enregistrent l'ensemble des scénarios dans un fichier JSON et le relisent. Le fichier porte son format et son numéro de version, de sorte qu'un JSON étranger est refusé avec un motif au lieu d'écraser le travail en cours, et l'ouverture demande confirmation en disant ce qui sera remplacé." },
+  { v: "v23", date: "2026-08-29", titre: "Raccordement du refoulement et couleur du secondaire",
+    texte: "Le semi-instantané et la semi-accumulation se distinguent par le raccordement du refoulement, ce que le schéma ne montrait pas. En semi-instantané la sortie du secondaire ne pénètre pas dans le ballon : elle rejoint la sortie d'eau chaude, sur laquelle le ballon est raccordé en dérivation. En semi-accumulation elle entre par le haut du ballon, d'où repart la distribution. Le secondaire de l'échangeur reçoit sa couleur propre, qu'il partageait jusqu'ici avec le départ ECS. Le mode sans maintien dessert enfin plusieurs puisages au lieu d'un seul." },
+  { v: "v22", date: "2026-08-29", titre: "Boucle de charge ouverte et cadre élargi",
+    texte: "Correction de la convention posée à la version précédente : la boucle fermée sur serpentin ne concerne que l'accumulation. Tous les modes bâtis autour d'un échangeur à plaques font circuler l'eau sanitaire dans son secondaire, avec une pompe de charge entre le pied du ballon et l'échangeur dès qu'il y a stockage. La semi-accumulation retrouve son échangeur externe, conformément à son intitulé et à son efficacité de stockage. Le cadre du schéma est élargi et le bloc de production desserré : échangeur, ballon et pompe de charge avaient trop peu de place pour se lire." },
+  { v: "v21", date: "2026-08-29", titre: "Eau sanitaire et primaire séparés au schéma",
+    texte: "Le schéma ne montrait aucune arrivée d'eau froide : le primaire semblait ressortir dans le réseau consommé. L'eau froide est désormais tracée, dans sa propre couleur, jusqu'au pied de ballon. Sur tous les modes à ballon, le secondaire de l'échangeur est une boucle fermée non potable qui alimente le serpentin, et ne rencontre nulle part l'eau sanitaire. L'instantané, qui suppose un échange direct, reçoit l'eau froide au piquage bas de son secondaire et délivre l'ECS au piquage haut." },
+  { v: "v20", date: "2026-08-29", titre: "Ballons à la bonne échelle",
+    texte: "Les ballons étaient trop petits, au point que le serpentin en occupait 70 % en semi-instantané. Ils sont agrandis pour que le serpentin reste cantonné à leur partie basse, tout en gardant la progression des volumes d'un mode à l'autre." },
+  { v: "v19", date: "2026-08-29", titre: "Serpentin sur tous les ballons",
+    texte: "Le serpentin est désormais visible dans tous les ballons, toujours à la même place en partie basse. L'échangeur le rejoint par ses deux extrémités basses : plus aucun raccordement ne monte au sommet du ballon." },
+  { v: "v18", date: "2026-08-29", titre: "Échangeur au format portrait",
+    texte: "L'échangeur adopte la vue de face d'une plaque de serrage : format portrait et quatre piquages aux angles. Les piquages redeviennent symétriques, ce qui est correct : sur un échangeur, c'est la circulation qui est diagonale, pas la position des piquages." },
+  { v: "v17", date: "2026-08-29", titre: "Semi-accumulation : son échangeur rétabli",
+    texte: "Le mode s'appelle \"échangeur + ballon\" mais était dessiné sans échangeur. Il retrouve son échangeur externe et sa boucle de charge. Conséquence sur le calcul : son efficacité de stockage passe de 0,75 à 0,85, valeur sourcée pour un ballon stratifié chargé de cette façon, ce qui réduit le volume visé d'environ 12 %." },
+  { v: "v16", date: "2026-08-29", titre: "Alignement des cases et lisibilité de l'échangeur",
+    texte: "Les cases à cocher s'alignent sur les champs de leur rangée et non sur les intitulés. L'échangeur est élargi pour que ses chevrons ne passent plus sur ses piquages." },
+  { v: "v15", date: "2026-08-29", titre: "Échangeur : piquages corrigés",
+    texte: "Les quatre ronds de l'échangeur sont les piquages des circuits primaire et secondaire, décalés et non symétriques, le primaire entrant en haut d'un côté et ressortant en bas quand le secondaire fait l'inverse. Le trait vertical superflu, pris à tort pour une plaque de serrage, est supprimé." },
+  { v: "v14", date: "2026-08-29", titre: "Lisibilité des schémas horizontaux",
+    texte: "Sur les distributions horizontales, les robinets chevauchaient le tracé du retour. Les tronçons sont remontés dans chaque niveau et les antennes de puisage allongées pour passer sous le retour. Les trois lignes de légende ont chacune la leur." },
+  { v: "v13", date: "2026-08-29", titre: "Schéma de production fidèle",
+    texte: "Le serpentin apparaît dans le ballon quand la technologie l'implique, et l'échangeur à plaques gagne sa plaque de serrage, ses tirants et ses quatre piquages à bride. Serpentin et échangeur externe ne sont jamais dessinés ensemble, ce serait un double échange : chaque mode montre la technologie que suppose son efficacité de stockage, nommée sous le dessin." },
+  { v: "v12", date: "2026-08-29", titre: "Sens des robinets",
+    texte: "Les robinets piqués vers la gauche sont retournés : leur entrée d'eau est côté canalisation et leur bec pointe vers l'extérieur. Ils semblaient auparavant alimenter le réseau au lieu d'en être alimentés." },
+  { v: "v11", date: "2026-08-29", titre: "Échangeur à plaques sur le schéma",
+    texte: "L'échangeur du schéma prend la forme d'un échangeur à plaques : corps arrondi, chevrons de corrugation et quatre piquages, deux par circuit. Il remplace le rectangle rayé qui ne disait rien de la technologie." },
+  { v: "v10", date: "2026-08-29", titre: "Icône de robinet sur les puisages",
+    texte: "Les puisages du schéma portent l'icône de robinet fournie, recadrée sur le corps du robinet : la goutte, trop fine, devenait illisible à la taille du dessin. Icône inlinée, sans requête externe, aux couleurs du thème." },
+  { v: "v9", date: "2026-08-29", titre: "Production et robinets sur le schéma",
+    texte: "Le schéma montre aussi le mode de production retenu : échangeur seul en instantané, ballon d'autant plus haut que le mode accumule. Les puisages sont dessinés en antennes piquées terminées par un robinet, le circulateur en cercle fléché, et la légende reprend ces symboles au lieu de traits gris identiques." },
+  { v: "v8", date: "2026-08-29", titre: "Alignement des champs de saisie",
+    texte: "Un intitulé passant sur deux lignes décalait son champ vers le bas par rapport à ses voisins. La hauteur de deux lignes est désormais réservée à tous les intitulés : les champs d'une même rangée sont alignés, dans les quatre panneaux de saisie." },
+  { v: "v7", date: "2026-08-29", titre: "Schémas de principe",
+    texte: "Une vue en coupe d'un bâtiment R+2 accompagne le panneau et change avec le mode de maintien et l'architecture retenue : sept tracés de bouclage d'après le guide COSTIC, plus le traçage électrique et la distribution sans maintien. La différence entre architectures devient visible." },
+  { v: "v6", date: "2026-08-29", titre: "Matériau de l'aller et du retour",
+    texte: "Le matériau se choisit séparément pour l'aller et pour le retour, le second reprenant le premier par défaut. Quatre gammes de diamètres commerciaux : cuivre et PVC-C PN25 et PN16 d'après le guide COSTIC, multicouche sur dimensions commerciales courantes. Les diamètres proposés suivent enfin le matériau retenu." },
+  { v: "v5", date: "2026-08-29", titre: "Journal des versions",
+    texte: "Le panneau \"À propos\" retrace l'historique des versions publiées. Fenêtre élargie pour l'accueillir." },
+  { v: "v4", date: "2026-08-29", titre: "Date de mise à jour réelle",
+    texte: "La date affichée par ce panneau vient de l'horodatage du fichier au lieu d'une constante écrite à la main, qui était déjà fausse. Heure incluse." },
+  { v: "v3", date: "2026-08-29", titre: "Modes de maintien en température",
+    texte: "Réseau bouclé, traçage électrique ou distribution sans maintien, le couple aller plus retour ne valant que pour le premier. Sept architectures de bouclage du guide COSTIC avec leurs écarts de pertes, et découpage du réseau en plusieurs boucles pour éviter les diamètres de retour aberrants. Correction : le matériau du retour réellement choisi est affiché." },
+  { v: "v2", date: "2026-08-28", titre: "Thèmes retravaillés et aides contextuelles",
+    texte: "Palettes claire et sombre refondues, surfaces neutres et contraste AA vérifié par calcul. Cases à cocher au style du thème. Les aides de saisie passent derrière un bouton (i), en ambre quand elles signalent une hypothèse non normée." },
+  { v: "v1", date: "2026-08-28", titre: "Favicon et icônes de structure",
+    texte: "Identité visuelle reprise du Sélectionneur de radiateurs : favicon, icônes Lucide sur les en-têtes, les boutons et les bandeaux, et une icône par type de bâtiment dans les onglets de scénarios." },
+  { v: "v0", date: "2026-08-28", titre: "Première version validée",
+    texte: "7 usages, stockage par méthode COSTIC en habitat et bilan de pointe en tertiaire, bouclage complet, multi-scénarios, vérification d'installation existante, impression et thème clair/sombre." }
+];
+
+const APP = {
+  nom: "Calculette ECS et Bouclage",
+  // Suffixe "+dev" tant que le travail n'est pas fusionné dans main : le panneau dit
+  // ainsi clairement si l'on regarde la version publiée ou une version en cours.
+  version: CHANGELOG[0].v,
+  methode: "COSTIC/ADEME en habitat, bilan de pointe en tertiaire",
+  icones: "Lucide (licence ISC) ; robinet du schéma : SVG Repo",
+  // Licence de l'icône de robinet à confirmer sur la fiche SVG Repo correspondante :
+  // le fichier fourni ne la mentionne pas, et SVG Repo héberge des licences variées.
+  iconeRobinet: "SVG Repo, faucet-droplet (licence à confirmer)"
+};
+
+/* Date de mise à jour : horodatage réel du fichier plutôt qu'une date recopiée à la main,
+   qui finit toujours par être fausse. document.lastModified vaut la date de modification
+   du fichier en local, et l'en-tête Last-Modified du serveur en ligne (GitHub Pages le
+   fournit). Faute d'en-tête, le navigateur renvoie l'heure de chargement : on le détecte
+   en comparant à l'instant où le script s'est exécuté, et on le dit au lieu d'afficher une
+   date trompeuse. Le seuil est serré (2 s) car dans ce cas l'écart est quasi nul, alors
+   qu'un fichier réellement enregistré juste avant l'ouverture peut l'être de quelques
+   secondes ; en cas de doute on préfère afficher la date que la prétendre absente. */
+const INSTANT_CHARGEMENT = Date.now();
+function dateMaj() {
+  const d = new Date(document.lastModified);
+  if (isNaN(d.getTime())) return "inconnue";
+  if (Math.abs(d.getTime() - INSTANT_CHARGEMENT) < 2000) return "non fournie par le serveur";
+  return d.toLocaleDateString("fr-FR") + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function statsCouverture() {
+  let champsUsage = 0;
+  for (const u of Object.values(USAGES)) champsUsage += u.champs.length;
+  // JSON.stringify laisse tomber les défauts calculés (fonctions) : le poids annoncé est
+  // bien celui des données de référence, pas celui du code.
+  const donnees = JSON.stringify({ USAGES, MODES_TERT, RATIOS_LIES, RATIO_SCOLAIRE_DP,
+    COEF_LGT, CLASSES_ISOL, MATERIAUX, VOLUMES_STD, FENETRE_RECHARGE, SOURCES });
+  return {
+    usages: Object.keys(USAGES).length,
+    champs: champsUsage + HYPOTHESES.length + CHAMPS_BOUCLAGE.length + CHAMPS_VERIF.length + 1,
+    modes: Object.keys(MODES_TERT).length,
+    volumes: VOLUMES_STD.length,
+    materiaux: Object.keys(MATERIAUX).length,
+    diametres: Object.keys(MATERIAUX).reduce((n, k) => n + MATERIAUX[k].tubes.length, 0),
+    classes: Object.keys(CLASSES_ISOL).length,
+    ko: Math.max(1, Math.round(new Blob([donnees]).size / 1024))
+  };
+}
+
+// La clé est échappée ici ; la valeur est fournie déjà prête par l'appelant (elle peut
+// contenir un lien).
+function ligneStat(cle, valeur) {
+  return "<dt>" + ech(String(cle)) + "</dt><dd>" + valeur + "</dd>";
+}
+function groupeStats(titre, icone, lignes, classe) {
+  return '<section class="stats-groupe"><h3>' + ico(icone, 13) + ech(titre) + "</h3>"
+    + '<dl class="stats-liste' + (classe ? " " + classe : "") + '">' + lignes.join("") + "</dl></section>";
+}
+
+function renderStats() {
+  const c = statsCouverture();
+  const sc = scenarioActif();
+  const r = calculer(sc);
+  const blocs = [];
+
+  blocs.push(groupeStats("Application", "info", [
+    ligneStat("Nom", ech(APP.nom)),
+    ligneStat("Version", ech(APP.version)),
+    ligneStat("Dernière mise à jour", ech(dateMaj())),
+    ligneStat("Méthode de calcul", ech(APP.methode)),
+    ligneStat("Fichier", "HTML autonome, hors ligne")
+  ]));
+
+  blocs.push('<section class="stats-groupe"><h3>' + ico("historique", 13) + "Journal des versions</h3><ol class=\"changelog\">"
+    + CHANGELOG.map((c, i) => '<li' + (i === 0 ? ' class="actuelle"' : '') + '>'
+        + '<span class="cl-ver">' + ech(c.v) + "</span>"
+        + '<span class="cl-titre">' + ech(c.titre) + ' <span class="cl-date">' + ech(new Date(c.date).toLocaleDateString("fr-FR")) + "</span></span>"
+        + '<span class="cl-txt">' + ech(c.texte) + "</span></li>").join("")
+    + "</ol></section>");
+
+  blocs.push(groupeStats("Périmètre couvert", "base_donnees", [
+    ligneStat("Usages", fmt(c.usages)),
+    ligneStat("Champs de saisie", fmt(c.champs)),
+    ligneStat("Modes de production en tertiaire", fmt(c.modes)),
+    ligneStat("Volumes de ballon proposés", fmt(c.volumes)),
+    ligneStat("Matériaux de canalisation", fmt(c.materiaux)),
+    ligneStat("Diamètres commerciaux", fmt(c.diametres)),
+    ligneStat("Classes d'isolation NF EN 12828", fmt(c.classes)),
+    ligneStat("Versions publiées", fmt(CHANGELOG.length)),
+    ligneStat("Données de référence embarquées", fmt(c.ko) + " Ko")
+  ]));
+
+  blocs.push(groupeStats("Sources", "livre", SOURCES.map(s => ligneStat("[" + s.code + "]",
+    '<a href="' + ech(s.url) + '" target="_blank" rel="noopener noreferrer">' + ech(s.titre) + "</a>")), "gauche"));
+
+  const lig = [
+    ligneStat("Scénarios en mémoire", fmt(etat.scenarios.length)),
+    ligneStat("Scénario courant", ech(sc.nom || "(sans nom)")),
+    ligneStat("Usage", ech(USAGES[sc.usage].label))
+  ];
+  if (r.vide) {
+    lig.push(ligneStat("État", "données non renseignées"));
+  } else {
+    lig.push(ligneStat("Besoin journalier", fmt(r.besoinJour60) + " L/j à 60 °C"));
+    if (r.type === "logement") {
+      lig.push(ligneStat("Logements standards", fmt(r.ns, 1)));
+    } else {
+      lig.push(ligneStat("Mode retenu", ech(MODES_TERT[r.mode].label)));
+      lig.push(ligneStat("Stockage et puissance", (r.vReco > 0 ? fmt(r.vReco) + " L / " : "sans stockage, ") + fmt(r.pReco, 1) + " kW"));
+    }
+    if (r.bcl && !r.bcl.erreur) lig.push(ligneStat("Débit de bouclage", m3(r.bcl.qRetenu) + " m³/h"));
+  }
+  blocs.push(groupeStats("Scénario en cours", "dossier", lig));
+
+  // Distinguer "rien d'enregistré" de "stockage inaccessible" (navigation privée, file://
+  // verrouillé) : afficher 0 octet dans le second cas laisserait croire à une sauvegarde vide.
+  let stockage;
+  try {
+    const brut = localStorage.getItem(CLE_STOCKAGE);
+    stockage = brut ? fmt(new Blob([brut]).size) + " octets" : "aucun enregistrement";
+  } catch (e) { stockage = "inaccessible ici"; }
+  blocs.push(groupeStats("Technique", "reglages", [
+    ligneStat("Thème", document.documentElement.dataset.theme === "dark" ? "sombre" : "clair"),
+    ligneStat("Scénarios enregistrés localement", ech(stockage)),
+    ligneStat("Icônes", ech(APP.icones)),
+    ligneStat("Icône de robinet", ech(APP.iconeRobinet)),
+    ligneStat("Données transmises", "aucune, tout le calcul est local")
+  ]));
+
+  $("statsCorps").innerHTML = blocs.join("");
+}
+
+function initAide() {
+  const pop = $("popAide");
+  // Sans l'API Popover, le navigateur ignore l'attribut et laisserait le panneau visible :
+  // on bascule alors sur un affichage piloté par classe.
+  if (!("popover" in HTMLElement.prototype)) {
+    pop.removeAttribute("popover");
+    pop.classList.add("sans-popover");
+    document.addEventListener("click", ev => {
+      if (aideCourante && !pop.contains(ev.target)) fermerAide();
+    });
+    document.addEventListener("keydown", ev => { if (ev.key === "Escape") fermerAide(); });
+  } else {
+    // Fermeture par clic extérieur ou par Échap : c'est le navigateur qui la déclenche,
+    // il faut donc resynchroniser l'état du bouton.
+    pop.addEventListener("toggle", ev => { if (ev.newState === "closed") fermerAide(); });
+  }
+  // Un défilement déplacerait le bouton sans déplacer le panneau : on ferme.
+  // En capture pour attraper aussi le défilement de la colonne de résultats.
+  window.addEventListener("scroll", fermerAide, true);
+  window.addEventListener("resize", fermerAide);
+}
+
+function initStats() {
+  const dlg = $("dlgStats");
+  $("btnStats").addEventListener("click", () => { renderStats(); dlg.showModal(); });
+  $("btnStatsFermer").addEventListener("click", () => dlg.close());
+  // Clic en dehors du panneau : la zone hors contenu appartient au <dialog> lui-même.
+  dlg.addEventListener("click", ev => { if (ev.target === dlg) dlg.close(); });
+}
+
+function rendreTout() {
+  rendreOnglets();
+  rendreFormulaire();
+  rendreResultats();
+}
+
+function initialiser() {
+  chargerEtat();
+  poserIcones();
+  initTheme();
+  initStats();
+  initAide();
+  $("inpProjet").addEventListener("input", () => {
+    scenarioActif().nom = $("inpProjet").value;
+    sauverEtat(); rendreOnglets(); rendreEnteteImpression(scenarioActif());
+  });
+  $("selUsage").addEventListener("change", () => {
+    scenarioActif().usage = $("selUsage").value;
+    sauverEtat(); rendreFormulaire(); rendreResultats();
+  });
+  $("btnImprimer").addEventListener("click", () => window.print());
+  $("btnExport").addEventListener("click", copierSynthese);
+  $("btnEnregistrer").addEventListener("click", enregistrerProjet);
+  $("btnOuvrir").addEventListener("click", () => $("fichierProjet").click());
+  $("fichierProjet").addEventListener("change", ev => {
+    const f = ev.target.files && ev.target.files[0];
+    // Le champ est remis à zéro sans quoi rouvrir le même fichier n'émettrait plus d'événement.
+    ev.target.value = "";
+    if (f) ouvrirProjet(f);
+  });
+  rendreTout();
+}
+document.addEventListener("DOMContentLoaded", initialiser);
+</script>
+</body>
+</html>

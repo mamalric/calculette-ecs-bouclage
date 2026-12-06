@@ -2,6 +2,12 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-06 (mise en ligne)
+- Demande de Marius : "Mets en ligne les deux calculettes". La branche `dev` (refonte depuis le 2026-11-29 : bouclage sur synoptique, besoins et production selon la NF EN 12831-3, distribution, pilotage par une IA, options COSTIC) est publiée sur `main`, que sert GitHub Pages.
+- L'adresse du site ouvre maintenant `ecs.html` : `index.html` y renvoie, et la v24 est gardée en ligne à `v24.html` (fichier renommé, contenu inchangé), avec ses scénarios enregistrés dans le navigateur sous sa propre clé. Lien vers la v24 en pied de `ecs.html`.
+- Même jour, la Calculette Eau froide publiée aussi (disposition automatique du synoptique).
+- Reste à faire : revoir la tuile de la calculette dans le hub B27 (hors de ce dépôt) ; Marius essaie la page en ligne sur une affaire et relit le § 6 de `docs/cadre-normatif.md`.
+
 ## 2026-12-06 (options des guides COSTIC)
 - Demande de Marius : les guides COSTIC en option, dernière partie de la v24 absente de `ecs.html` (tuiles "Guides COSTIC en option" et "Estimation rapide" de la carte).
 - Bibliothèque : trois guides publics téléchargés avec son accord et rangés (`prive/sources`, hors dépôt) : besoins en habitat (ADEME/COSTIC, mai 2016), besoins en tertiaire (COSTIC, GRDF, ADEME, septembre 2020), réseaux bouclés (COSTIC, ADEME, EDF, février 2021). Le guide de la production (2019) n'est pas pris : la production reste calculée selon la NF EN 12831-3.
