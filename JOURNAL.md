@@ -2,6 +2,12 @@
 
 <!-- Dernière entrée en haut. Une entrée par session de travail ou par décision. Date au format AAAA-MM-JJ. -->
 
+## 2026-12-14 (partie commune du pilotage par une IA)
+
+- Correction : le serveur MCP annonçait `cacheScope` "global", valeur que Claude Code refuse, et aucun outil ne se chargeait. Passé à "public".
+- La copie commune `src/pilotage_ia.js` porte aussi le pilotage de la page ouverte, construit pour les Gaines de ventilation ; il reste inactif ici (ni bouton ni connexion).
+- Tests passés ; commité et mis en ligne à la demande de Marius.
+
 ## 2026-12-06 (annotations de docs/methodes.md)
 - À la demande de Marius, `docs/methodes.md` (méthodes de la v24) porte les deux corrections relevées en relisant le guide des réseaux bouclés : distribution horizontale à +3 % sur l'immeuble de référence, et non +5 % ; méthode à 0,2 m/s propre au COSTIC, non au DTU. Les valeurs de la v24 restent décrites telles qu'elle les applique.
 

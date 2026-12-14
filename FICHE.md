@@ -5,7 +5,7 @@ type: application                             # application | outil | documentat
 statut: actif                                 # idee | actif | pause | termine | abandonne
 pitch: Calculette web pour estimer le stockage ECS et dimensionner le bouclage d'un bâtiment selon son usage.  # une phrase sur une seule ligne, 120 caractères maximum
 cree: 2026-08-28                              # AAAA-MM-JJ
-maj: 2026-12-06                               # AAAA-MM-JJ, mis à jour par Claude Code en fin de session
+maj: 2026-12-14
 tags: [cvc, plomberie, ecs, bouclage, calculette]  # exemple : [cvc, reglementation]
 stack: HTML + CSS + JS vanilla, sans build
 lancer: ouvrir ecs.html (index.html y renvoie) ; v24.html pour l'ancienne version
