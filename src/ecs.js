@@ -1299,6 +1299,8 @@
 
   const APROPOS = {
     versions: [
+      { v: "v29", date: "2026-12-14", titre: "Passage jour / nuit animé",
+        texte: "Le passage du thème clair au thème sombre s'ouvre en cercle depuis le bouton et le soleil et la lune se remplacent, comme dans la Bible technique. Le choix est désormais commun à tous les outils." },
       { v: "v28", date: "2026-12-14", titre: "Boutons en icônes",
         texte: "En haut de la page, Ouvrir, Enregistrer, Synthèse et Note de calcul ne montrent plus que leur icône (le nom s'affiche au survol), le pilotage par une IA a sa propre icône, dont la couleur et la pastille disent l'état, et les boutons ne tournent plus au survol." },
       { v: "v27", date: "2026-12-06", titre: "Options des guides ADEME/COSTIC, non normatives",
