@@ -1299,6 +1299,8 @@
 
   const APROPOS = {
     versions: [
+      { v: "v28", date: "2026-12-14", titre: "Boutons en icônes",
+        texte: "En haut de la page, Ouvrir, Enregistrer, Synthèse et Note de calcul ne montrent plus que leur icône (le nom s'affiche au survol), le pilotage par une IA a sa propre icône, dont la couleur et la pastille disent l'état, et les boutons ne tournent plus au survol." },
       { v: "v27", date: "2026-12-06", titre: "Options des guides ADEME/COSTIC, non normatives",
         texte: "Besoins mesurés par les guides habitat (mai 2016) et tertiaire (septembre 2020), moyennes annuelles à 40 °C portées au jour de pointe ; profils horaires du logement collectif (moyenne de 32 immeubles) et de sites tertiaires ; contrôle de la production retenue sur les volumes de pointe du logement collectif ; estimation rapide des pertes du bouclage en avant-projet (guide des réseaux bouclés, février 2021). Tout est signalé non normatif dans la page, dans la note et dans le pilotage par une IA." },
       { v: "v26", date: "2026-12-05", titre: "Distribution de la production aux appareils selon le NF DTU 60.11 P1-1",
